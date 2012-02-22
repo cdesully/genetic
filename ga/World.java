@@ -1,0 +1,512 @@
+package ga;
+
+import java.io.File;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.Collections;
+
+
+public class World {
+
+	final static double DEATH_RATE = 0.3;
+	final static int AGE_PROTECTION = 1;
+	ArrayList<Entity> populationRank;
+	static ArrayList<Entity> newGeneration;
+	static int populationAvailable;
+	static double[][] globalData;
+	static double[] globalResult;
+	static int netSize = 9;
+	static int worldDeath = 0;
+	static int worldBirth = 0;
+	static int time = 0;
+	double leadScore = 0;
+	
+	public World(int initialPopulation, String filename){
+		//populate global data
+		this.loadData(filename);
+		
+		World.newGeneration = new ArrayList<Entity>();
+		for(int i=0;i<initialPopulation;i++){
+			//World.newGeneration.add(new Entity());
+		}
+		for(int i=0;i<initialPopulation;i++){
+			Entity candidate = new Entity();
+			double rank = candidate.reportRank();
+			System.out.println("original:"+rank);
+			double temp = 5; 
+			while(temp > .01){
+				for(int j=0; j<50; j++){
+					Entity annealedEntity = new Entity(candidate,temp);
+					if(annealedEntity.reportRank() > rank){
+						candidate = annealedEntity;
+						rank = annealedEntity.reportRank();
+						j=0;
+						temp = 5;
+					}
+				}
+				temp = temp/1.5;
+			}
+			System.out.println("final:"+rank);
+			World.newGeneration.add(candidate);
+		}
+		this.populationRank = new ArrayList<Entity>();
+	}
+	
+	public void loadData(String filename){
+		String homePath = "";
+    	try {
+			homePath = new File (".").getCanonicalPath();
+		} catch (IOException e1) {
+			// TODO Auto-generated catch block
+			e1.printStackTrace();
+		}
+    	//ReadInput ri = new ReadInput("C:/Users/Chuck/workspace/NeuralNet/Recursion/training.csv");
+        ReadInput ri = new ReadInput(homePath+"/"+filename);
+        World.globalData = ri.input;
+        World.globalResult = ri.output;
+	}
+	
+	public void start(){
+		int warCount = 0;
+		
+		while(this.leadScore < 3000){
+			World.time++;
+			//rank
+			for(int i=0;i<World.newGeneration.size();i++){
+				World.newGeneration.get(i).reportRank();
+			}
+			
+			this.populationRank.addAll(World.newGeneration);
+			Collections.sort(this.populationRank);
+			World.newGeneration.clear();
+			this.leadScore = this.populationRank.get(0).reportRank();
+			//ArrayList test = World.newGeneration;
+			//breed
+			
+			World.populationAvailable = this.populationRank.size();
+			if(this.populationRank.size() < 1000){
+				for(int i=0;i<this.populationRank.size();i++){
+					if(this.populationRank.get(i).available){
+						this.populationRank.get(i).breedSelection(this.populationRank);
+					}
+				}
+				
+				//mark for death;
+				int deathCount = (int) (this.populationRank.size() * World.DEATH_RATE);
+				int deathIndex = this.populationRank.size() - 1;
+				while(deathCount > 0){
+					if(this.populationRank.get(deathIndex).age > World.AGE_PROTECTION){
+						this.populationRank.get(deathIndex).alive = false;
+					}
+					deathIndex--;
+					deathCount--;
+				}
+				
+				//cleanup
+				for(int i=0;i<this.populationRank.size();i++){
+					if(this.populationRank.get(i).alive){
+						this.populationRank.get(i).available = true;
+					} else {
+						this.populationRank.remove(i);
+						i--;
+						World.worldDeath++;
+					}
+				}
+			} else {
+				//world war
+				if(this.populationRank.get(0).age > 200){
+					this.populationRank.remove(0);
+				}
+				for(int i=1;i<this.populationRank.size();i++){
+					if(this.populationRank.get(i).age > 80){
+						this.populationRank.remove(i);
+						i--;
+					}
+				}
+				for(int i=0;i<this.populationRank.size()-1;i++){
+					if(this.populationRank.get(i).reportRank()-this.populationRank.get(i+1).reportRank() < 0.001){
+						if(this.populationRank.get(i).age < this.populationRank.get(i+1).age){
+							this.populationRank.remove(i);
+						}else{
+							this.populationRank.remove(i+1);
+						}
+						i--;
+					}
+				}
+				for(int i=this.populationRank.size()-1;i>20;i--){
+					this.populationRank.remove(i);
+				}
+				for(int i=0;i<this.populationRank.size();i++){
+					System.out.println("Udate rank after war:"+this.populationRank.get(i).reportRank()+" "+this.populationRank.get(i).age);
+				}
+				System.out.println("--------------------"+warCount);
+				
+				warCount++;
+			}
+		}
+		//after training a few generations do a test
+		//merge newGeneration
+		//rank via test data
+		//mark for death 80% of the population
+		//update training data to include test data
+		//start training again.
+	}
+	/**
+	 * @param args
+	 */
+	public static void main(String[] args) {
+		World w = new World(10,"training2.csv");
+		
+		w.start();
+		
+		Entity candidate = w.populationRank.get(0);
+		System.out.println("Best score:"+candidate.reportRank()+" age:"+candidate.age+" birthday:"+candidate.birthday);
+		System.out.println("Final population:"+w.populationRank.size());
+		System.out.println("death:"+World.worldDeath);
+		System.out.println("birth:"+World.worldBirth);
+		System.out.println("done:"+World.time);
+		//double deathRate = (double)World.worldDeath/((double)World.worldBirth-(double)World.newGeneration.size())*100;
+		//System.out.println("Parent Death %:"+deathRate);
+	}
+
+	
+	public class Entity implements Comparable<Entity>{
+		Genotype genes;
+		Phenotype phenotype;
+		int age;
+		boolean available;
+		double rank = Double.NaN;
+		boolean alive;
+		int birthday;
+		
+		public Entity(){
+			this.genes = new Genotype();
+			this.phenotype = new NeuralNet(this.genes);
+			this.age = 0;
+			this.available = true;
+			this.alive = true;
+			this.birthday = World.time;
+		}
+		
+		public Entity(Genotype genes){
+			this.genes = genes;
+			this.phenotype = new NeuralNet(this.genes);
+			this.age = 0;
+			this.available = true;
+			this.alive = true;
+			this.birthday = World.time;
+		}
+		
+		public Entity(Entity original, double temp){
+			this.genes = new Genotype(original.genes,temp);
+			this.phenotype = new NeuralNet(this.genes);
+			this.age = 0;
+			this.available = true;
+			this.alive = true;
+			this.birthday = World.time;
+		}
+		
+		//returns for descending order
+		public int compareTo(Entity e){
+			int compare = 0;
+			if(e.rank > this.rank){
+				compare = 1;
+			} else if(e.rank < this.rank){
+				compare = -1;
+			}
+			
+			return compare;
+		}
+		
+		public double reportRank(){
+			if(Double.isNaN(this.rank)){
+				this.rank = this.phenotype.getRank();
+			}
+			return this.rank;
+		}
+		
+		public void breedSelection(ArrayList<Entity> population){
+			this.available = false;
+			World.populationAvailable--;//taking self out of the running
+			this.age++;
+			
+			int childrenLimit = Math.min((int) Math.ceil(World.populationAvailable * 0.05), 10);
+			int childrenCount = 0;
+			while(World.populationAvailable > 0 && childrenCount < childrenLimit){
+				for(int i = 0;i<population.size();i++){
+					if(population.get(i).available){
+						double chance = Math.random();
+						if(chance > 0 && chance <= 0.1){
+							population.get(i).breed(this);
+							childrenCount++;
+							if(childrenCount >= childrenLimit){
+								break;
+							}
+						}
+					}
+				}
+			}
+		}
+		
+		public void breed(Entity mate){
+			this.available = false;
+			World.populationAvailable--;//taking self out of breeding pool
+			this.age++;
+			
+			Genotype newGenes = new Genotype(mate.genes, this.genes);
+			Entity child = new Entity(newGenes);
+			World.newGeneration.add(child);
+			World.worldBirth++;
+		}
+		
+		public void annealing(){
+			
+		}
+		
+		public class Genotype {
+			//arrays representing multiple chromosomes
+			ArrayList<ArrayList<Double>> father;
+			ArrayList<ArrayList<Double>> mother;
+			
+			//initial genetics from no parents
+			public Genotype(){
+				this.father = new ArrayList<ArrayList<Double>>();
+				this.mother = new ArrayList<ArrayList<Double>>();
+				int wtCount = World.netSize + World.globalData[0].length + 1;
+				for(int i=0; i<World.netSize; i++){
+					ArrayList<Double> tempFather = new ArrayList<Double>();
+					ArrayList<Double> tempMother = new ArrayList<Double>();
+					for(int j=0; j<wtCount; j++){
+						tempFather.add(Math.random()*2-1);
+						tempMother.add(Math.random()*2-1);
+					}
+					this.father.add(tempFather);
+					this.mother.add(tempMother);
+				}
+			}
+			
+			//produce new offspring genetics
+			public Genotype(Genotype father, Genotype mother){
+				this.father = this.splice(father.father, father.mother);
+				this.mother = this.splice(mother.father, mother.mother);
+			}
+			
+			//annealing
+			public Genotype(Genotype original, double temperature){
+				this.father = new ArrayList<ArrayList<Double>>();
+				this.mother = new ArrayList<ArrayList<Double>>();
+				for(int i=0; i<original.father.size(); i++){
+					ArrayList<Double> tempFather = new ArrayList<Double>();
+					ArrayList<Double> tempMother = new ArrayList<Double>();
+					for(int j=0; j<original.father.get(i).size(); j++){
+						tempFather.add(original.father.get(i).get(j) * Math.random()*temperature*2 - temperature);
+						tempMother.add(original.mother.get(i).get(j) * Math.random()*temperature*2 - temperature);
+					}
+					this.father.add(tempFather);
+					this.mother.add(tempMother);
+				}
+			}
+			
+			//gene splicing
+			private ArrayList<ArrayList<Double>> splice(ArrayList<ArrayList<Double>> father, ArrayList<ArrayList<Double>> mother){
+				ArrayList<ArrayList<Double>> child = new ArrayList<ArrayList<Double>>();
+				int chromosomeCount = father.size();
+				for(int i=0; i<chromosomeCount; i++){
+					ArrayList<Double> newChromosome = new ArrayList<Double>();
+					int geneCount = father.get(i).size();
+					double centriole = (Math.random()*2-1)*geneCount;
+					int junction = Math.abs((int)centriole);
+					if(centriole < 0){
+						//mother goes first
+						for(int j=0;j<junction;j++){
+							newChromosome.add(new Double(mother.get(i).get(j).doubleValue()));
+						}
+						for(int j=junction;j<geneCount;j++){
+							newChromosome.add(new Double(father.get(i).get(j).doubleValue()));
+						}
+					} else {
+						//father goes first
+						for(int j=0;j<junction;j++){
+							newChromosome.add(new Double(father.get(i).get(j).doubleValue()));
+						}
+						for(int j=junction;j<geneCount;j++){
+							newChromosome.add(new Double(mother.get(i).get(j).doubleValue()));
+						}
+					}
+					//mutate
+					Double junctionValue = newChromosome.get(junction);
+					junctionValue = junctionValue * (Math.random()*0.4-0.2);
+					newChromosome.set(junction, junctionValue);
+					child.add(newChromosome);
+				}
+				
+				return child;
+			}
+			
+		}
+		
+		public class NeuralNet implements Phenotype {
+			ArrayList<Node> nodeList;
+			int pattern;
+			double outputInterpretation;
+			int trades;
+			boolean initialized;
+			
+			public NeuralNet(Genotype genes){
+				this.nodeList = new ArrayList<Node>();
+				
+				//add inputs
+				for(int i=0; i<World.globalData[0].length; i++){
+					this.nodeList.add(new InputNode(this, i));
+				}
+				
+				//add hidden
+				for(int i=0; i<genes.father.size()-1; i++){
+					this.nodeList.add(new HiddenNode(this, genes.father.get(i),genes.mother.get(i)));
+				}
+				//add output
+				int lastNode = genes.father.size()-1;
+				this.nodeList.add(new OutputNode(this, genes.father.get(lastNode),genes.mother.get(lastNode)));
+				//this.initialized = false;
+			}
+			
+			public double getRank(){
+				this.outputInterpretation = 0;
+				this.trades = 0;
+				this.run();
+				//System.out.println("Interpret output here:"+this.outputInterpretation);
+				if(this.trades == 0){
+					return 0;
+				} else {
+					return this.outputInterpretation;
+				}
+			}
+			
+			public void run(){
+				for(int i=0; i<this.nodeList.size(); i++){
+					this.nodeList.get(i).output = 0;
+					this.nodeList.get(i).avg = 0;
+					this.nodeList.get(i).dev = 1;
+				}
+				for(int i=0;i<7;i++){
+					this.pattern = i;
+					for(int j=0;j<this.nodeList.size();j++){
+						this.nodeList.get(j).feedforward();
+					}
+				}
+				for(int i=0; i<this.nodeList.size(); i++){
+					this.nodeList.get(i).output = 0;
+				}
+				for(int i=0;i<World.globalData.length;i++){
+					this.pattern = i;
+					for(int j=0;j<this.nodeList.size();j++){
+						this.nodeList.get(j).feedforward();
+					}
+				}
+			}
+			
+			public class InputNode extends Node{
+				int order;
+				NeuralNet nnet;
+				
+				public InputNode(NeuralNet n, int order){
+					this.nnet = n;
+					this.order = order;
+				}
+				
+				public void feedforward(){
+					double result = World.globalData[this.nnet.pattern][this.order];
+					this.output = this.standardize(result);
+				}
+			}
+
+			public class HiddenNode extends Node{
+				NeuralNet nnet;
+				double[] wts;
+				
+				public HiddenNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother){
+					this.nnet = n;
+					wts = new double[father.size()];
+					for(int i=0; i<father.size(); i++){
+						wts[i] = father.get(i)+mother.get(i);
+					}
+				}
+				
+				public void feedforward(){
+					double sum = this.wts[0];
+					for(int i=0; i<this.nnet.nodeList.size(); i++){
+						sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
+					}
+					double result = Math.tanh(sum);
+					this.output = this.standardize(result);
+				}
+			}
+			
+			public class OutputNode extends Node{
+				NeuralNet nnet;
+				double[] wts;
+				double cashAmount=1000;
+				double stockAmount=0;
+				int trades = 0;
+				
+				public OutputNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother){
+					this.nnet = n;
+					wts = new double[father.size()];
+					for(int i=0; i<father.size(); i++){
+						wts[i] = father.get(i)+mother.get(i);
+					}
+				}
+				
+				public void feedforward(){
+					double sum = this.wts[0];
+					for(int i=0; i<this.nnet.nodeList.size(); i++){
+						sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
+					}
+					this.output = this.standardize(sum);
+					//double[] test = World.globalResult;
+					double stockPrice = World.globalResult[this.nnet.pattern];
+					if(sum > 1){
+						//buy
+						if(this.cashAmount > 0){
+							int sharesToBuy = (int)((this.cashAmount-5)/stockPrice);
+							if(sum < 1.8){
+								//sharesToBuy = (int)(sharesToBuy/2);
+							}
+							this.stockAmount += (double)sharesToBuy;
+							this.cashAmount -= (((double)sharesToBuy * stockPrice)+5);
+							this.nnet.trades++;
+						}
+					} else if (sum < -1){
+						//sell
+						this.cashAmount += (this.stockAmount * stockPrice) - 5;
+						this.stockAmount = 0;
+						this.nnet.trades++;
+					}
+					this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice;
+				}
+			}
+			
+			public abstract class Node{
+				public double avg;
+				public double dev;
+				public double output;
+				
+				public double getOutput(){
+					return this.output;
+				}
+				public abstract void feedforward();
+				public double standardize(double result){
+					this.avg = result*0.3+this.avg*0.7;
+					this.dev = Math.abs(result-this.avg)*0.3+this.dev*0.7;
+					return (result-this.avg)/this.dev;
+				}
+			}
+		}
+
+	}
+	
+	public interface Phenotype {
+		public double getRank();
+	}
+	
+}
