@@ -1,6 +1,7 @@
 package ga;
 
 import java.io.File;
+import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -155,7 +156,7 @@ public class World {
 	 * @param args
 	 */
 	public static void main(String[] args) {
-		World w = new World(10,"training2.csv");
+		World w = new World(10,"msft.csv");
 		
 		w.start();
 		
@@ -167,6 +168,22 @@ public class World {
 		System.out.println("done:"+World.time);
 		//double deathRate = (double)World.worldDeath/((double)World.worldBirth-(double)World.newGeneration.size())*100;
 		//System.out.println("Parent Death %:"+deathRate);
+		try {
+        	System.out.println("start result file");
+        	String homePath = new File (".").getCanonicalPath();
+			FileWriter fw = new FileWriter(homePath + "/trainingresult.csv",false);
+			Entity.NeuralNet nnet = (Entity.NeuralNet)w.populationRank.get(0).phenotype;
+			double[][] result = nnet.getRecordResult();
+			for(int i=0; i < result.length; i++){
+				fw.write(result[i][0]+","+result[i][1]+"\n");
+			}
+			fw.close();
+			System.out.println("Done saving result file");
+        } catch (IOException e) {
+        	System.out.println("error in saving result file");
+			// TODO Auto-generated catch block
+			e.printStackTrace();
+		}
 	}
 
 	
@@ -350,7 +367,8 @@ public class World {
 			int pattern;
 			double outputInterpretation;
 			int trades;
-			boolean initialized;
+			boolean record = false;
+			private double[][] recordResult;
 			
 			public NeuralNet(Genotype genes){
 				this.nodeList = new ArrayList<Node>();
@@ -367,7 +385,6 @@ public class World {
 				//add output
 				int lastNode = genes.father.size()-1;
 				this.nodeList.add(new OutputNode(this, genes.father.get(lastNode),genes.mother.get(lastNode)));
-				//this.initialized = false;
 			}
 			
 			public double getRank(){
@@ -380,6 +397,16 @@ public class World {
 				} else {
 					return this.outputInterpretation;
 				}
+			}
+			
+			public double[][] getRecordResult(){
+				this.outputInterpretation = 0;
+				this.trades = 0;
+				this.record = true;
+				this.recordResult = new double[World.globalResult.length][2];
+				this.run();
+				this.record = false;
+				return this.recordResult;
 			}
 			
 			public void run(){
@@ -447,7 +474,6 @@ public class World {
 				double[] wts;
 				double cashAmount=1000;
 				double stockAmount=0;
-				int trades = 0;
 				
 				public OutputNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother){
 					this.nnet = n;
@@ -458,6 +484,10 @@ public class World {
 				}
 				
 				public void feedforward(){
+					if(this.nnet.pattern == 0){
+						this.cashAmount = 1000;
+						this.stockAmount = 0;
+					}
 					double sum = this.wts[0];
 					for(int i=0; i<this.nnet.nodeList.size(); i++){
 						sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
@@ -478,11 +508,18 @@ public class World {
 						}
 					} else if (sum < -1){
 						//sell
-						this.cashAmount += (this.stockAmount * stockPrice) - 5;
-						this.stockAmount = 0;
-						this.nnet.trades++;
+						if(this.stockAmount > 0){
+							this.cashAmount += (this.stockAmount * stockPrice) - 5;
+							this.stockAmount = 0;
+							this.nnet.trades++;
+						}
 					}
 					this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice;
+
+					if(this.nnet.record){
+						this.nnet.recordResult[this.nnet.pattern][0] = stockPrice;
+						this.nnet.recordResult[this.nnet.pattern][1] = sum;
+					}
 				}
 			}
 			
