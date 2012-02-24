@@ -29,7 +29,7 @@ public class ReadInput {
         while ((line = sr.readLine()) != null)
         {
             height++;
-            width = line.split("\t").length;
+            width = line.split(",").length;
         }
 
         sr.close();
@@ -60,7 +60,7 @@ public class ReadInput {
 
         while ((line = sr.readLine()) != null)
         {
-            String[] sa = line.split("\t");
+            String[] sa = line.split(",");
 
             if (count < trainingRows)
             {

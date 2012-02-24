@@ -34,7 +34,7 @@ public class World {
 			Entity candidate = new Entity();
 			double rank = candidate.reportRank();
 			System.out.println("original:"+rank);
-			double temp = 5; 
+			double temp = .5; 
 			while(temp > .01){
 				for(int j=0; j<50; j++){
 					Entity annealedEntity = new Entity(candidate,temp);
@@ -70,7 +70,7 @@ public class World {
 	public void start(){
 		int warCount = 0;
 		
-		while(this.leadScore < 3000){
+		while(this.leadScore < 2000){
 			World.time++;
 			//rank
 			for(int i=0;i<World.newGeneration.size();i++){
@@ -156,7 +156,7 @@ public class World {
 	 * @param args
 	 */
 	public static void main(String[] args) {
-		World w = new World(10,"msft.csv");
+		World w = new World(10,"gdx.csv");
 		
 		w.start();
 		
@@ -175,6 +175,7 @@ public class World {
 			Entity.NeuralNet nnet = (Entity.NeuralNet)w.populationRank.get(0).phenotype;
 			double[][] result = nnet.getRecordResult();
 			for(int i=0; i < result.length; i++){
+				System.out.println(result[i][1]);
 				fw.write(result[i][0]+","+result[i][1]+"\n");
 			}
 			fw.close();
@@ -276,9 +277,6 @@ public class World {
 			World.worldBirth++;
 		}
 		
-		public void annealing(){
-			
-		}
 		
 		public class Genotype {
 			//arrays representing multiple chromosomes
@@ -352,7 +350,12 @@ public class World {
 					}
 					//mutate
 					Double junctionValue = newChromosome.get(junction);
-					junctionValue = junctionValue * (Math.random()*0.4-0.2);
+					junctionValue += junctionValue * (Math.random()*0.4-0.2);
+					if(junctionValue > 10.0){
+						junctionValue = 10.0;
+					} else if(junctionValue < -10.0){
+						junctionValue = -10.0;
+					}
 					newChromosome.set(junction, junctionValue);
 					child.add(newChromosome);
 				}
