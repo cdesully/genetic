@@ -70,7 +70,7 @@ public class World {
 	public void start(){
 		int warCount = 0;
 		
-		while(this.leadScore < 2000){
+		while(this.leadScore < 20000){
 			World.time++;
 			//rank
 			for(int i=0;i<World.newGeneration.size();i++){
@@ -314,8 +314,8 @@ public class World {
 					ArrayList<Double> tempFather = new ArrayList<Double>();
 					ArrayList<Double> tempMother = new ArrayList<Double>();
 					for(int j=0; j<original.father.get(i).size(); j++){
-						tempFather.add(original.father.get(i).get(j) * Math.random()*temperature*2 - temperature);
-						tempMother.add(original.mother.get(i).get(j) * Math.random()*temperature*2 - temperature);
+						tempFather.add(original.father.get(i).get(j) + (Math.random()*temperature*2 - temperature));
+						tempMother.add(original.mother.get(i).get(j) + (Math.random()*temperature*2 - temperature));
 					}
 					this.father.add(tempFather);
 					this.mother.add(tempMother);
@@ -475,7 +475,7 @@ public class World {
 			public class OutputNode extends Node{
 				NeuralNet nnet;
 				double[] wts;
-				double cashAmount=1000;
+				double cashAmount=10000;
 				double stockAmount=0;
 				
 				public OutputNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother){
@@ -488,7 +488,7 @@ public class World {
 				
 				public void feedforward(){
 					if(this.nnet.pattern == 0){
-						this.cashAmount = 1000;
+						this.cashAmount = 10000;
 						this.stockAmount = 0;
 					}
 					double sum = this.wts[0];
@@ -498,30 +498,43 @@ public class World {
 					this.output = this.standardize(sum);
 					//double[] test = World.globalResult;
 					double stockPrice = World.globalResult[this.nnet.pattern];
-					if(sum > 1){
+					int action=(int) Math.round(sum);
+					if(action >= 1){
 						//buy
 						if(this.cashAmount > 0){
-							int sharesToBuy = (int)((this.cashAmount-5)/stockPrice);
-							if(sum < 1.8){
-								//sharesToBuy = (int)(sharesToBuy/2);
+							int maxSharesToBuy = (int)((this.cashAmount-5)/stockPrice);
+							if(maxSharesToBuy < 0){
+								maxSharesToBuy = 0;
 							}
-							this.stockAmount += (double)sharesToBuy;
-							this.cashAmount -= (((double)sharesToBuy * stockPrice)+5);
+							if(maxSharesToBuy < action){
+								action = maxSharesToBuy;
+							}
+							this.stockAmount += (double)action;
+							this.cashAmount -= (((double)action * stockPrice)+5);
 							this.nnet.trades++;
+						} else {
+							action = 0;
 						}
-					} else if (sum < -1){
+					} else if (action <= -1){
 						//sell
+						action = Math.abs(action);
 						if(this.stockAmount > 0){
-							this.cashAmount += (this.stockAmount * stockPrice) - 5;
-							this.stockAmount = 0;
+							if(this.stockAmount < action){
+								action = (int)this.stockAmount;
+							}
+							this.cashAmount += (action * stockPrice) - 5;
+							this.stockAmount -= action;
 							this.nnet.trades++;
+							action *= -1;//for record keeping
+						} else {
+							action = 0;
 						}
 					}
 					this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice;
 
 					if(this.nnet.record){
 						this.nnet.recordResult[this.nnet.pattern][0] = stockPrice;
-						this.nnet.recordResult[this.nnet.pattern][1] = sum;
+						this.nnet.recordResult[this.nnet.pattern][1] = action;
 					}
 				}
 			}
