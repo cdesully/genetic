@@ -16,15 +16,22 @@ public class World {
 	static int populationAvailable;
 	static double[][] globalData;
 	static double[] globalResult;
+	static double[][] globalTestData;
+	static double[] globalTestResult;
+	static int trainingLength = 100;
+	static int testLength = 0;
 	static int netSize = 9;
 	static int worldDeath = 0;
 	static int worldBirth = 0;
 	static int time = 0;
 	double leadScore = 0;
+	static boolean warComparison = false;
 	
 	public World(int initialPopulation, String filename){
 		//populate global data
 		this.loadData(filename);
+		World.trainingLength = World.globalData.length;
+		World.testLength = 0;
 		
 		World.newGeneration = new ArrayList<Entity>();
 		for(int i=0;i<initialPopulation;i++){
@@ -34,7 +41,7 @@ public class World {
 			Entity candidate = new Entity();
 			double rank = candidate.reportRank();
 			System.out.println("original:"+rank);
-			double temp = .5; 
+			double temp = 2; 
 			while(temp > .01){
 				for(int j=0; j<50; j++){
 					Entity annealedEntity = new Entity(candidate,temp);
@@ -42,7 +49,7 @@ public class World {
 						candidate = annealedEntity;
 						rank = annealedEntity.reportRank();
 						j=0;
-						temp = 5;
+						temp = 2;
 					}
 				}
 				temp = temp/1.5;
@@ -61,16 +68,22 @@ public class World {
 			// TODO Auto-generated catch block
 			e1.printStackTrace();
 		}
-    	//ReadInput ri = new ReadInput("C:/Users/Chuck/workspace/NeuralNet/Recursion/training.csv");
-        ReadInput ri = new ReadInput(homePath+"/"+filename);
+    	ReadInput ri = new ReadInput(homePath+"/"+filename);
         World.globalData = ri.input;
         World.globalResult = ri.output;
+        World.globalTestData = ri.allInput;
+        World.globalTestResult = ri.allOutput;
 	}
 	
 	public void start(){
 		int warCount = 0;
+		World.trainingLength = 100;//World.globalData.length;
+		World.testLength = 0;
+		for(int i=0;i<World.newGeneration.size();i++){
+			World.newGeneration.get(i).rank = Double.NaN;
+		}
 		
-		while(this.leadScore < 20000){
+		while(this.leadScore < 18000){
 			World.time++;
 			//rank
 			for(int i=0;i<World.newGeneration.size();i++){
@@ -80,12 +93,14 @@ public class World {
 			this.populationRank.addAll(World.newGeneration);
 			Collections.sort(this.populationRank);
 			World.newGeneration.clear();
-			this.leadScore = this.populationRank.get(0).reportRank();
+			this.leadScore = ((Entity.NeuralNet)this.populationRank.get(0).phenotype).outputInterpretation;
 			//ArrayList test = World.newGeneration;
 			//breed
 			
 			World.populationAvailable = this.populationRank.size();
-			if(this.populationRank.size() < 1000){
+			if(this.populationRank.size() < 2000){
+				World.testLength = 0;
+				
 				for(int i=0;i<this.populationRank.size();i++){
 					if(this.populationRank.get(i).available){
 						this.populationRank.get(i).breedSelection(this.populationRank);
@@ -115,6 +130,18 @@ public class World {
 				}
 			} else {
 				//world war
+				World.testLength = 15;
+				if(World.trainingLength + World.testLength > World.globalData.length){
+					World.testLength = World.globalData.length - World.trainingLength;
+					if(World.testLength < 10){
+						World.testLength = 0;
+					}
+				}
+				for(int i=0;i<this.populationRank.size();i++){
+					this.populationRank.get(i).rank = Double.NaN;
+				}
+				Collections.sort(this.populationRank);
+				
 				if(this.populationRank.get(0).age > 200){
 					this.populationRank.remove(0);
 				}
@@ -134,15 +161,40 @@ public class World {
 						i--;
 					}
 				}
+				//first filter via profit
 				for(int i=this.populationRank.size()-1;i>20;i--){
 					this.populationRank.remove(i);
 				}
-				for(int i=0;i<this.populationRank.size();i++){
-					System.out.println("Udate rank after war:"+this.populationRank.get(i).reportRank()+" "+this.populationRank.get(i).age);
-				}
-				System.out.println("--------------------"+warCount);
 				
+				/*
+				 * TODO: Not thread safe!!!!
+				 */
+				/*
+				World.warComparison = true;
+				Collections.sort(this.populationRank);
+				World.warComparison = false;
+				//second filter via efficiency
+				for(int i=this.populationRank.size()-1;i>20;i--){
+					this.populationRank.remove(i);
+				}
+				*/
+				if(World.testLength == 0){
+					for(int i=0;i<this.populationRank.size();i++){
+						System.out.println("Udate rank after war:"+this.populationRank.get(i).reportRank()+" "+this.populationRank.get(i).age);
+					}
+					System.out.println("----------"+warCount+"--- trainingSize:"+World.trainingLength);
+				}
 				warCount++;
+				if(World.testLength == 0){
+					World.trainingLength = 100;
+				} else {
+					World.trainingLength += World.testLength;
+				}
+				
+				World.testLength = 0;
+				for(int i=0;i<this.populationRank.size();i++){
+					this.populationRank.get(i).rank = Double.NaN;
+				}
 			}
 		}
 		//after training a few generations do a test
@@ -227,10 +279,20 @@ public class World {
 		//returns for descending order
 		public int compareTo(Entity e){
 			int compare = 0;
-			if(e.rank > this.rank){
-				compare = 1;
-			} else if(e.rank < this.rank){
-				compare = -1;
+			if(!World.warComparison){
+				if(e.reportRank() > this.reportRank()){
+					compare = 1;
+				} else if(e.reportRank() < this.reportRank()){
+					compare = -1;
+				}
+			} else {
+				NeuralNet in = (NeuralNet)e.phenotype;
+				NeuralNet here = (NeuralNet)this.phenotype;
+				if((e.reportRank()/(double)in.swings) > (this.reportRank()/(double)here.swings)){
+					compare = 1;
+				} else if((e.reportRank()/(double)in.swings) < (this.reportRank()/(double)here.swings)){
+					compare = -1;
+				}
 			}
 			
 			return compare;
@@ -367,11 +429,17 @@ public class World {
 		
 		public class NeuralNet implements Phenotype {
 			ArrayList<Node> nodeList;
-			int pattern;
+			int pattern;//current pattern number input nodes are pointing to in dataSet
 			double outputInterpretation;
-			int trades;
-			boolean record = false;
+			int trades;//amount of total buys and sells
+			int swings;//amount of times the action switches from buy to sell and vice versa
+			boolean record = false;//end node to reference to start recording
 			private double[][] recordResult;
+			private double[][] dataSet;//local so data can be switched at will with World collections
+			private double[] resultSet;
+			int trainingLength;//number of patterns to train with
+			int testLength;//number of patterns to test with
+			boolean inTest;
 			
 			public NeuralNet(Genotype genes){
 				this.nodeList = new ArrayList<Node>();
@@ -391,8 +459,14 @@ public class World {
 			}
 			
 			public double getRank(){
+				this.dataSet = World.globalData;
+				this.resultSet = World.globalResult;
+				this.trainingLength = World.trainingLength;
+				this.testLength = World.testLength;
+				
 				this.outputInterpretation = 0;
 				this.trades = 0;
+				this.swings = 1;
 				this.run();
 				//System.out.println("Interpret output here:"+this.outputInterpretation);
 				if(this.trades == 0){
@@ -403,16 +477,24 @@ public class World {
 			}
 			
 			public double[][] getRecordResult(){
+				this.dataSet = World.globalTestData;
+				this.resultSet = World.globalTestResult;
+				this.trainingLength = this.dataSet.length;
+				this.testLength = 0;
+				
 				this.outputInterpretation = 0;
 				this.trades = 0;
+				this.swings = 1;
 				this.record = true;
-				this.recordResult = new double[World.globalResult.length][2];
+				this.recordResult = new double[this.resultSet.length][2];
 				this.run();
 				this.record = false;
 				return this.recordResult;
 			}
 			
 			public void run(){
+				this.inTest = false;
+				
 				for(int i=0; i<this.nodeList.size(); i++){
 					this.nodeList.get(i).output = 0;
 					this.nodeList.get(i).avg = 0;
@@ -427,8 +509,12 @@ public class World {
 				for(int i=0; i<this.nodeList.size(); i++){
 					this.nodeList.get(i).output = 0;
 				}
-				for(int i=0;i<World.globalData.length;i++){
+				
+				for(int i=0;i<(this.trainingLength + this.testLength);i++){
 					this.pattern = i;
+					if(i >= this.trainingLength){
+						this.inTest = true;
+					}
 					for(int j=0;j<this.nodeList.size();j++){
 						this.nodeList.get(j).feedforward();
 					}
@@ -445,7 +531,7 @@ public class World {
 				}
 				
 				public void feedforward(){
-					double result = World.globalData[this.nnet.pattern][this.order];
+					double result = this.nnet.dataSet[this.nnet.pattern][this.order];
 					this.output = this.standardize(result);
 				}
 			}
@@ -477,6 +563,8 @@ public class World {
 				double[] wts;
 				double cashAmount=10000;
 				double stockAmount=0;
+				int lastTradeDirection = 0;
+				double testInterpretation = 0;
 				
 				public OutputNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother){
 					this.nnet = n;
@@ -490,14 +578,20 @@ public class World {
 					if(this.nnet.pattern == 0){
 						this.cashAmount = 10000;
 						this.stockAmount = 0;
+						this.lastTradeDirection = 0;
+						this.testInterpretation = 0;
 					}
+					if(this.nnet.inTest && this.testInterpretation == 0){
+						this.testInterpretation = this.nnet.outputInterpretation;
+					}
+					
 					double sum = this.wts[0];
 					for(int i=0; i<this.nnet.nodeList.size(); i++){
 						sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
 					}
 					this.output = this.standardize(sum);
-					//double[] test = World.globalResult;
-					double stockPrice = World.globalResult[this.nnet.pattern];
+					
+					double stockPrice = this.nnet.resultSet[this.nnet.pattern];
 					int action=(int) Math.round(sum);
 					if(action >= 1){
 						//buy
@@ -512,7 +606,12 @@ public class World {
 							this.stockAmount += (double)action;
 							this.cashAmount -= (((double)action * stockPrice)+5);
 							this.nnet.trades++;
+							if(this.lastTradeDirection == -1){
+								this.lastTradeDirection = 1;
+								this.nnet.swings++;
+							}
 						} else {
+							this.lastTradeDirection = 0;
 							action = 0;
 						}
 					} else if (action <= -1){
@@ -525,12 +624,22 @@ public class World {
 							this.cashAmount += (action * stockPrice) - 5;
 							this.stockAmount -= action;
 							this.nnet.trades++;
+							if(this.lastTradeDirection == 1){
+								this.lastTradeDirection = -1;
+								this.nnet.swings++;
+							}
 							action *= -1;//for record keeping
 						} else {
+							this.lastTradeDirection = 0;
 							action = 0;
 						}
 					}
-					this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice;
+					
+					if(this.nnet.inTest){
+						this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice - this.testInterpretation;
+					} else {
+						this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice;
+					}
 
 					if(this.nnet.record){
 						this.nnet.recordResult[this.nnet.pattern][0] = stockPrice;
