@@ -41,19 +41,41 @@ public class World {
 			Entity candidate = new Entity();
 			double rank = candidate.reportRank();
 			System.out.println("original:"+rank);
-			double temp = 2; 
+			double temp = 1;
+			double masterRank = rank;
+			Entity masterCandidate = candidate;
 			while(temp > .01){
-				for(int j=0; j<50; j++){
-					Entity annealedEntity = new Entity(candidate,temp);
+				//for(int j=0; j<50; j++){
+					boolean accept = false;
+					Entity annealedEntity = new Entity(candidate,temp*2);
 					if(annealedEntity.reportRank() > rank){
+						accept = true;
+						//j=0;
+						temp *= 1.01;
+						if(temp > 2){
+							//temp = 1;
+						}
+					} else {
+						double p = Math.exp((annealedEntity.reportRank() - rank)/(temp/16*rank));
+						if(Math.random() < p){//System.out.println("p:"+p);
+							accept = true;
+						}
+					}
+					
+					if(accept){
 						candidate = annealedEntity;
 						rank = annealedEntity.reportRank();
-						j=0;
-						temp = 2;
+						if(rank > masterRank){
+							masterRank = rank;
+							masterCandidate = candidate;
+						}
+					} else {
+						temp = temp*0.99;
 					}
-				}
-				temp = temp/1.5;
+				//}
+				//temp = temp*0.99;
 			}
+			rank = masterRank;candidate = masterCandidate;
 			System.out.println("final:"+rank);
 			World.newGeneration.add(candidate);
 		}
@@ -83,7 +105,7 @@ public class World {
 			World.newGeneration.get(i).rank = Double.NaN;
 		}
 		
-		while(this.leadScore < 18000){
+		while(this.leadScore < 20000){
 			World.time++;
 			//rank
 			for(int i=0;i<World.newGeneration.size();i++){
@@ -185,15 +207,17 @@ public class World {
 					System.out.println("----------"+warCount+"--- trainingSize:"+World.trainingLength);
 				}
 				warCount++;
-				if(World.testLength == 0){
-					World.trainingLength = 100;
-				} else {
-					World.trainingLength += World.testLength;
-				}
-				
-				World.testLength = 0;
-				for(int i=0;i<this.populationRank.size();i++){
-					this.populationRank.get(i).rank = Double.NaN;
+				if(this.populationRank.get(0).reportRank() < 20000){
+					if(World.testLength == 0){
+						World.trainingLength = 100;
+					} else {
+						World.trainingLength += World.testLength;
+					}
+					
+					World.testLength = 0;
+					for(int i=0;i<this.populationRank.size();i++){
+						this.populationRank.get(i).rank = Double.NaN;
+					}
 				}
 			}
 		}
@@ -208,7 +232,7 @@ public class World {
 	 * @param args
 	 */
 	public static void main(String[] args) {
-		World w = new World(10,"gdx.csv");
+		World w = new World(2,"gdx.csv");
 		
 		w.start();
 		
