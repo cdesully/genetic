@@ -263,6 +263,83 @@ public class World {
 		}
 	}
 
+	public class Family {
+		Entity father;
+		Entity mother;
+		ArrayList<Entity> children;
+		double familyRank;
+		int[] ancestryForChildren;
+		
+		public Family(Entity father, Entity mother){
+			this.father = father;
+			this.mother = mother;
+			this.children = new ArrayList<Entity>();
+			this.ancestryForChildren = this.getAncestryForChildren();
+			this.familyRank = this.getRank();
+		}
+		
+		public Entity breed(){
+			Entity child = this.mother.breed(this.father);
+			child.family = this;
+			child.ancestry = this.ancestryForChildren;
+			this.children.add(child);
+			return child;
+		}
+		
+		public int[] getAncestryForChildren(){
+			int[] ancestry = new int[30];
+			return ancestry;
+		}
+		
+		public double getRank(){
+			return 0;
+		}
+	}
+	
+	public class FamilyPool {
+		ArrayList<Family> families;
+		public FamilyPool(){
+			this.families = new ArrayList<Family>();
+		}
+		
+		public void admitFamily(Family f){
+			this.families.add(f);
+		}
+	}
+	
+	public class DatingEntity {
+		Entity entity;
+		public DatingEntity(Entity e){
+			this.entity = e;
+		}		
+
+		public boolean hasCommonAncestry(DatingEntity e){
+			return false;
+		}
+		
+		public int getAge(){
+			return this.entity.age;
+		}
+		
+		public Entity getEntity(){
+			return this.entity;
+		}
+	}
+	
+	public class DatingPool {
+		ArrayList<DatingEntity> singles;
+		public DatingPool() {
+			this.singles = new ArrayList<DatingEntity>();
+		}		
+		
+		public void admitEntity(Entity e){
+			this.singles.add(new DatingEntity(e));
+		}
+		
+		public void makeMatch(){
+			
+		}
+	}
 	
 	public class Entity implements Comparable<Entity>{
 		Genotype genes;
@@ -272,6 +349,8 @@ public class World {
 		double rank = Double.NaN;
 		boolean alive;
 		int birthday;
+		Family family;
+		int[] ancestry;
 		
 		public Entity(){
 			this.genes = new Genotype();
@@ -328,7 +407,7 @@ public class World {
 			}
 			return this.rank;
 		}
-		
+		/*
 		public void breedSelection(ArrayList<Entity> population){
 			this.available = false;
 			World.populationAvailable--;//taking self out of the running
@@ -350,17 +429,18 @@ public class World {
 					}
 				}
 			}
-		}
+		}*/
 		
-		public void breed(Entity mate){
-			this.available = false;
-			World.populationAvailable--;//taking self out of breeding pool
-			this.age++;
+		public Entity breed(Entity mate){
+			//this.available = false;
+			//World.populationAvailable--;//taking self out of breeding pool
+			//this.age++;
 			
 			Genotype newGenes = new Genotype(mate.genes, this.genes);
 			Entity child = new Entity(newGenes);
-			World.newGeneration.add(child);
-			World.worldBirth++;
+			//World.newGeneration.add(child);
+			//World.worldBirth++;
+			return child;
 		}
 		
 		
