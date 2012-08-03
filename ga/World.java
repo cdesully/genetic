@@ -4,7 +4,9 @@ import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
+import java.util.Iterator;
 
 
 public class World {
@@ -98,6 +100,17 @@ public class World {
 	}
 	
 	public void start(){
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
+		
 		int warCount = 0;
 		World.trainingLength = 100;//World.globalData.length;
 		World.testLength = 0;
@@ -106,7 +119,7 @@ public class World {
 		}
 		
 		while(this.leadScore < 20000){
-			World.time++;
+			//World.time++;
 			//rank
 			for(int i=0;i<World.newGeneration.size();i++){
 				World.newGeneration.get(i).reportRank();
@@ -125,7 +138,7 @@ public class World {
 				
 				for(int i=0;i<this.populationRank.size();i++){
 					if(this.populationRank.get(i).available){
-						this.populationRank.get(i).breedSelection(this.populationRank);
+						//this.populationRank.get(i).breedSelection(this.populationRank);
 					}
 				}
 				
@@ -261,6 +274,7 @@ public class World {
 			// TODO Auto-generated catch block
 			e.printStackTrace();
 		}
+		
 	}
 
 	public class Family {
@@ -269,12 +283,13 @@ public class World {
 		ArrayList<Entity> children;
 		double familyRank;
 		int[] ancestryForChildren;
+		int[] sortedAncestory;//sorted ascending, go backwards for recent entity
 		
 		public Family(Entity father, Entity mother){
 			this.father = father;
 			this.mother = mother;
 			this.children = new ArrayList<Entity>();
-			this.ancestryForChildren = this.getAncestryForChildren();
+			this.setAncestryForChildren();
 			this.familyRank = this.getRank();
 		}
 		
@@ -286,13 +301,66 @@ public class World {
 			return child;
 		}
 		
-		public int[] getAncestryForChildren(){
-			int[] ancestry = new int[30];
-			return ancestry;
+		private void setAncestryForChildren(){
+			int fatherLength = Math.min(14, this.father.family.ancestryForChildren.length);
+			int motherLength = Math.min(14, this.mother.family.ancestryForChildren.length);
+			int arrayLength = Math.min(30, fatherLength+motherLength+2);			
+			int[] ancestry = new int[arrayLength];
+			ancestry[0] = this.mother.birthday;
+			ancestry[1] = this.father.birthday;
+			int generation = 1;
+			int motherCount = 0;
+			int fatherCount = 0;
+			int i = 2;			
+			while(i < arrayLength){
+				int countForGeneration = (int) Math.pow(2,generation);
+				//merge mother by generation
+				if(motherCount+countForGeneration <= motherLength){
+					int motherCountEnd = motherCount+countForGeneration;
+					for(int j = motherCount; j<motherCountEnd; j++){
+						ancestry[i] = this.mother.family.ancestryForChildren[j];
+						i++;
+						motherCount++;
+					}
+				}
+				//merge father by generation
+				if(fatherCount+countForGeneration <= fatherLength){
+					int fatherCountEnd = fatherCount+countForGeneration;
+					for(int j = fatherCount; j<fatherCountEnd; j++){
+						ancestry[i] = this.father.family.ancestryForChildren[j];
+						i++;
+						fatherCount++;
+					}
+				}
+				generation++;
+			}
+			
+			this.ancestryForChildren = ancestry;
+			this.sortedAncestory = Arrays.copyOf(ancestry, ancestry.length);
+			Arrays.sort(this.sortedAncestory);
 		}
 		
 		public double getRank(){
 			return 0;
+		}
+		
+		public boolean isAlive(){
+			boolean alive = false;
+			if(this.father.alive){
+				alive = true;
+			} else if(this.mother.alive){
+				alive = true;
+			} else {
+				Iterator<Entity> i = children.iterator();
+				while(i.hasNext()){
+					Entity e = i.next();
+					if(e.alive){
+						alive = true;
+						break;
+					}
+				}
+			}
+			return alive;
 		}
 	}
 	
@@ -305,23 +373,87 @@ public class World {
 		public void admitFamily(Family f){
 			this.families.add(f);
 		}
+		
+		public void removeDeadFamilies(){
+			Iterator<Family> i = this.families.iterator();
+			while(i.hasNext()){
+				Family f = i.next();
+				if(!f.isAlive()){
+					f.father.family = null;
+					f.mother.family = null;
+					i.remove();
+				}
+			}
+		}
 	}
 	
 	public class DatingEntity {
 		Entity entity;
 		public DatingEntity(Entity e){
 			this.entity = e;
+			this.entity.dating = true;
 		}		
 
+		//called for younger entity(larger birthday) with older entity passed in
 		public boolean hasCommonAncestry(DatingEntity e){
-			return false;
+			boolean hasCommonAncestor = true;
+			int myAncestorCount = this.entity.family.sortedAncestory.length;
+			int yourAncestorCount = e.entity.family.sortedAncestory.length;
+			boolean firstRun = true;
+			boolean isYoursInMine = true;
+			int valueToFind = 0;
+			myAncestorCount--;
+			yourAncestorCount--;
+			
+			while(true){
+				if(myAncestorCount < 0 || yourAncestorCount < 0){
+					hasCommonAncestor = false;
+					break;
+				}
+				if(isYoursInMine){
+					if(firstRun){
+						valueToFind = e.entity.birthday;
+						firstRun = false;
+					} else {
+						valueToFind = e.entity.family.sortedAncestory[yourAncestorCount];
+					}
+					while(myAncestorCount >= 0 && this.entity.family.sortedAncestory[myAncestorCount] > valueToFind){
+						myAncestorCount--;
+					}
+					if(myAncestorCount < 0){
+						hasCommonAncestor = false;
+						break;
+					} else if(this.entity.family.sortedAncestory[myAncestorCount] < valueToFind){
+						isYoursInMine = false;
+					} else {
+						hasCommonAncestor = true;
+						break;
+					}
+				} else {
+					valueToFind = this.entity.family.sortedAncestory[myAncestorCount];
+					while(yourAncestorCount >= 0 && e.entity.family.sortedAncestory[yourAncestorCount] > valueToFind){
+						yourAncestorCount--;
+					}
+					if(yourAncestorCount < 0){
+						hasCommonAncestor = false;
+						break;
+					} else if(e.entity.family.sortedAncestory[yourAncestorCount] < valueToFind){
+						isYoursInMine = true;
+					} else {
+						hasCommonAncestor = true;
+						break;
+					}
+				}
+			}
+			return hasCommonAncestor;
 		}
 		
 		public int getAge(){
 			return this.entity.age;
 		}
 		
-		public Entity getEntity(){
+		public Entity extractEntity(){
+			this.entity.dating = false;
 			return this.entity;
 		}
 	}
@@ -348,35 +480,39 @@ public class World {
 		boolean available;
 		double rank = Double.NaN;
 		boolean alive;
+		boolean dating;
 		int birthday;
 		Family family;
 		int[] ancestry;
 		
+		//entity with no parents, random genetics
 		public Entity(){
 			this.genes = new Genotype();
 			this.phenotype = new NeuralNet(this.genes);
 			this.age = 0;
 			this.available = true;
 			this.alive = true;
-			this.birthday = World.time;
+			this.birthday = World.time++;
 		}
 		
+		//new entity with genes provided via breeding
 		public Entity(Genotype genes){
 			this.genes = genes;
 			this.phenotype = new NeuralNet(this.genes);
 			this.age = 0;
 			this.available = true;
 			this.alive = true;
-			this.birthday = World.time;
+			this.birthday = World.time++;
 		}
 		
+		//new entity based off of skewing an existing genotype
 		public Entity(Entity original, double temp){
 			this.genes = new Genotype(original.genes,temp);
 			this.phenotype = new NeuralNet(this.genes);
 			this.age = 0;
 			this.available = true;
 			this.alive = true;
-			this.birthday = World.time;
+			this.birthday = World.time++;
 		}
 		
 		//returns for descending order
