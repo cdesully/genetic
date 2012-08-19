@@ -13,35 +13,44 @@ public class World {
 
 	final static double DEATH_RATE = 0.3;
 	final static int AGE_PROTECTION = 1;
-	ArrayList<Entity> populationRank;
-	static ArrayList<Entity> newGeneration;
-	static int populationAvailable;
-	static double[][] globalData;
-	static double[] globalResult;
-	static double[][] globalTestData;
-	static double[] globalTestResult;
-	static int trainingLength = 100;
-	static int testLength = 0;
-	static int netSize = 9;
+	//ArrayList<Entity> populationRank;
+	//static ArrayList<Entity> newGeneration;
+	//static int populationAvailable;
+	static double[][] globalData;//set in loadData function
+	static double[][] globalResult;//set in loadData function
+	static double[][] globalTestData;//set in loadData function
+	static double[][] globalTestResult;//set in loadData function
+	static int outputLength;//set in loadData function
+	static double[][] dataSet;//training/test data assigned at will so all entities are in sync
+	static double[][] resultSet;//ditto
+	//static int trainingLength = 100;//not used yet
+	//static int testLength = 0;//not used yet
+	static int netSize = 9;//hidden node count; output count added on when file is read and user defines output count
 	static int worldDeath = 0;
 	static int worldBirth = 0;
-	static int time = 0;
+	static int time = 0;//time in birth number, each birth increments time
 	double leadScore = 0;
 	static boolean warComparison = false;
 	
+	DatingPool datingPool;
+	FamilyPool familyPool;
+	
 	public World(int initialPopulation, String filename){
+		this.familyPool = new FamilyPool();
+		this.datingPool = new DatingPool();
+		Family firstFamily = new Family();
+		
 		//populate global data
 		this.loadData(filename);
-		World.trainingLength = World.globalData.length;
-		World.testLength = 0;
+		World.netSize += World.outputLength;
+		World.dataSet = World.globalData;
+		World.resultSet = World.globalResult;
+		//World.trainingLength = World.dataSet.length;//keep, not used yet
+		//World.testLength = 0;//keep, not used yet
 		
-		World.newGeneration = new ArrayList<Entity>();
-		for(int i=0;i<initialPopulation;i++){
-			//World.newGeneration.add(new Entity());
-		}
 		for(int i=0;i<initialPopulation;i++){
 			Entity candidate = new Entity();
-			double rank = candidate.reportRank();
+			double rank = candidate.getRank();
 			System.out.println("original:"+rank);
 			double temp = 1;
 			double masterRank = rank;
@@ -50,7 +59,7 @@ public class World {
 				//for(int j=0; j<50; j++){
 					boolean accept = false;
 					Entity annealedEntity = new Entity(candidate,temp*2);
-					if(annealedEntity.reportRank() > rank){
+					if(annealedEntity.getRank() > rank){
 						accept = true;
 						//j=0;
 						temp *= 1.01;
@@ -58,7 +67,7 @@ public class World {
 							//temp = 1;
 						}
 					} else {
-						double p = Math.exp((annealedEntity.reportRank() - rank)/(temp/16*rank));
+						double p = Math.exp((annealedEntity.getRank() - rank)/(temp/16*rank));
 						if(Math.random() < p){//System.out.println("p:"+p);
 							accept = true;
 						}
@@ -66,7 +75,7 @@ public class World {
 					
 					if(accept){
 						candidate = annealedEntity;
-						rank = annealedEntity.reportRank();
+						rank = annealedEntity.getRank();
 						if(rank > masterRank){
 							masterRank = rank;
 							masterCandidate = candidate;
@@ -79,9 +88,13 @@ public class World {
 			}
 			rank = masterRank;candidate = masterCandidate;
 			System.out.println("final:"+rank);
-			World.newGeneration.add(candidate);
+			//World.newGeneration.add(candidate);
+			firstFamily.adopt(masterCandidate);
+			this.datingPool.admitEntity(masterCandidate);
+			
 		}
-		this.populationRank = new ArrayList<Entity>();
+		//this.populationRank = new ArrayList<Entity>();
+		this.datingPool.addToFamilyPool(this.familyPool);
 	}
 	
 	public void loadData(String filename){
@@ -97,143 +110,20 @@ public class World {
         World.globalResult = ri.output;
         World.globalTestData = ri.allInput;
         World.globalTestResult = ri.allOutput;
+        World.outputLength = ri.outputLength;
 	}
 	
 	public void start(){
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		
-		int warCount = 0;
-		World.trainingLength = 100;//World.globalData.length;
-		World.testLength = 0;
-		for(int i=0;i<World.newGeneration.size();i++){
-			World.newGeneration.get(i).rank = Double.NaN;
+		int count = 0;
+		while(count < 50){
+			this.familyPool.addToDatingPool(this.datingPool);
+			
+			this.datingPool.addToFamilyPool(this.familyPool);
+			count++;
+			System.out.println(count+":familysize="+this.familyPool.families.size()+":datingsize="+this.datingPool.singles.size());
 		}
 		
-		while(this.leadScore < 20000){
-			//World.time++;
-			//rank
-			for(int i=0;i<World.newGeneration.size();i++){
-				World.newGeneration.get(i).reportRank();
-			}
-			
-			this.populationRank.addAll(World.newGeneration);
-			Collections.sort(this.populationRank);
-			World.newGeneration.clear();
-			this.leadScore = ((Entity.NeuralNet)this.populationRank.get(0).phenotype).outputInterpretation;
-			//ArrayList test = World.newGeneration;
-			//breed
-			
-			World.populationAvailable = this.populationRank.size();
-			if(this.populationRank.size() < 2000){
-				World.testLength = 0;
-				
-				for(int i=0;i<this.populationRank.size();i++){
-					if(this.populationRank.get(i).available){
-						//this.populationRank.get(i).breedSelection(this.populationRank);
-					}
-				}
-				
-				//mark for death;
-				int deathCount = (int) (this.populationRank.size() * World.DEATH_RATE);
-				int deathIndex = this.populationRank.size() - 1;
-				while(deathCount > 0){
-					if(this.populationRank.get(deathIndex).age > World.AGE_PROTECTION){
-						this.populationRank.get(deathIndex).alive = false;
-					}
-					deathIndex--;
-					deathCount--;
-				}
-				
-				//cleanup
-				for(int i=0;i<this.populationRank.size();i++){
-					if(this.populationRank.get(i).alive){
-						this.populationRank.get(i).available = true;
-					} else {
-						this.populationRank.remove(i);
-						i--;
-						World.worldDeath++;
-					}
-				}
-			} else {
-				//world war
-				World.testLength = 15;
-				if(World.trainingLength + World.testLength > World.globalData.length){
-					World.testLength = World.globalData.length - World.trainingLength;
-					if(World.testLength < 10){
-						World.testLength = 0;
-					}
-				}
-				for(int i=0;i<this.populationRank.size();i++){
-					this.populationRank.get(i).rank = Double.NaN;
-				}
-				Collections.sort(this.populationRank);
-				
-				if(this.populationRank.get(0).age > 200){
-					this.populationRank.remove(0);
-				}
-				for(int i=1;i<this.populationRank.size();i++){
-					if(this.populationRank.get(i).age > 80){
-						this.populationRank.remove(i);
-						i--;
-					}
-				}
-				for(int i=0;i<this.populationRank.size()-1;i++){
-					if(this.populationRank.get(i).reportRank()-this.populationRank.get(i+1).reportRank() < 0.001){
-						if(this.populationRank.get(i).age < this.populationRank.get(i+1).age){
-							this.populationRank.remove(i);
-						}else{
-							this.populationRank.remove(i+1);
-						}
-						i--;
-					}
-				}
-				//first filter via profit
-				for(int i=this.populationRank.size()-1;i>20;i--){
-					this.populationRank.remove(i);
-				}
-				
-				/*
-				 * TODO: Not thread safe!!!!
-				 */
-				/*
-				World.warComparison = true;
-				Collections.sort(this.populationRank);
-				World.warComparison = false;
-				//second filter via efficiency
-				for(int i=this.populationRank.size()-1;i>20;i--){
-					this.populationRank.remove(i);
-				}
-				*/
-				if(World.testLength == 0){
-					for(int i=0;i<this.populationRank.size();i++){
-						System.out.println("Udate rank after war:"+this.populationRank.get(i).reportRank()+" "+this.populationRank.get(i).age);
-					}
-					System.out.println("----------"+warCount+"--- trainingSize:"+World.trainingLength);
-				}
-				warCount++;
-				if(this.populationRank.get(0).reportRank() < 20000){
-					if(World.testLength == 0){
-						World.trainingLength = 100;
-					} else {
-						World.trainingLength += World.testLength;
-					}
-					
-					World.testLength = 0;
-					for(int i=0;i<this.populationRank.size();i++){
-						this.populationRank.get(i).rank = Double.NaN;
-					}
-				}
-			}
-		}
+		
 		//after training a few generations do a test
 		//merge newGeneration
 		//rank via test data
@@ -248,7 +138,7 @@ public class World {
 		World w = new World(2,"gdx.csv");
 		
 		w.start();
-		
+		/*
 		Entity candidate = w.populationRank.get(0);
 		System.out.println("Best score:"+candidate.reportRank()+" age:"+candidate.age+" birthday:"+candidate.birthday);
 		System.out.println("Final population:"+w.populationRank.size());
@@ -262,7 +152,7 @@ public class World {
         	String homePath = new File (".").getCanonicalPath();
 			FileWriter fw = new FileWriter(homePath + "/trainingresult.csv",false);
 			Entity.NeuralNet nnet = (Entity.NeuralNet)w.populationRank.get(0).phenotype;
-			double[][] result = nnet.getRecordResult();
+			double[][] result = nnet.getOutputResult();
 			for(int i=0; i < result.length; i++){
 				System.out.println(result[i][1]);
 				fw.write(result[i][0]+","+result[i][1]+"\n");
@@ -273,24 +163,115 @@ public class World {
         	System.out.println("error in saving result file");
 			// TODO Auto-generated catch block
 			e.printStackTrace();
-		}
+		}*/
 		
 	}
+	
+	public static double interpretOutputToScore(double[][] outputResult){
+		double[] money = new double[outputResult[0].length];
+		for(int i = 0;i<money.length;i++){
+			money[i] = 10000;
+		}
+		int[] securities = new int[outputResult[0].length];
+		double rank = 0;
+		int trades = 0;
+		if(World.warComparison){
+			//interpret result for number of up days over number of down days
+			//favors consistency
+			//this.rank = 0;
+		} else {
+			//interpret result for total profit
+			//favors risk
+			for(int i=0;i<outputResult.length;i++){
+				for(int j=0;j<outputResult[i].length;j++){
+					double action = outputResult[i][j];
+					if(action > 1){
+						action = 1;
+					} else if(action < -1){
+						action = -1;
+					}
+					if(action > 0){
+						//buy securities
+						double moneyDesired = money[j]*action-5;
+						int shares = (int)Math.floor(moneyDesired/World.resultSet[i][j]);
+						double moneyNeeded = shares*World.resultSet[i][j]+5;
+						if(shares > 0){
+							money[j] -= moneyNeeded;
+							securities[j] += shares;
+							trades++;
+						}
+					} else if(action < 0){
+						//sell securities
+						int sharesDesired = (int)Math.floor(securities[j]*action*-1);
+						double moneyProduced = sharesDesired * World.resultSet[i][j] - 5;
+						if(moneyProduced > 0){
+							securities[j] -= sharesDesired;
+							money[j] += moneyProduced;
+							trades++;
+						}
+					}
+				}
+			}
+			int lastRecord = outputResult.length - 1;
+			int width = outputResult[0].length;
+			for(int j = 0; j<width; j++){
+				rank += World.resultSet[lastRecord][j]*securities[j] + money[j];
+			}
+		}
+		if(trades == 0){
+			rank = 0;
+		}
+		return rank;
+	}
 
-	public class Family {
+	public class Family implements Phenotype, Comparable<Family>{
 		Entity father;
 		Entity mother;
 		ArrayList<Entity> children;
-		double familyRank;
+		private double familyRank = Double.NaN;
 		int[] ancestryForChildren;
 		int[] sortedAncestory;//sorted ascending, go backwards for recent entity
+		private double[][] outputResult;
+		
+		public Family(){
+			this.ancestryForChildren = new int[0];
+			this.sortedAncestory = new int[0];
+			this.children = new ArrayList<Entity>();
+		}
 		
 		public Family(Entity father, Entity mother){
 			this.father = father;
 			this.mother = mother;
 			this.children = new ArrayList<Entity>();
 			this.setAncestryForChildren();
-			this.familyRank = this.getRank();
+			this.getRank();
+		}
+		
+		public void adopt(Entity e){
+			e.family = this;
+			this.children.add(e);			
+		}
+		
+		public void deleteOutputResult(){
+			this.outputResult = null;
+		}
+		
+		public double[][] getOutputResult(){
+			if(this.outputResult == null){
+				double[][] output1 = this.father.nnet.getOutputResult();
+				double[][] output2 = this.mother.nnet.getOutputResult();
+				double[][] combined = new double[output1.length][];
+				int height = output1.length;
+				int width = output1[0].length;
+				for(int i=0; i<height; i++){
+					combined[i] = new double[width];
+					for(int j=0; j<width; j++){
+						combined[i][j] = (output1[i][j]+output2[i][j])/2;
+					}
+				}
+				this.outputResult = combined;
+			}
+			return this.outputResult;
 		}
 		
 		public Entity breed(){
@@ -308,40 +289,55 @@ public class World {
 			int[] ancestry = new int[arrayLength];
 			ancestry[0] = this.mother.birthday;
 			ancestry[1] = this.father.birthday;
-			int generation = 1;
 			int motherCount = 0;
 			int fatherCount = 0;
-			int i = 2;			
+			int i = 2;
 			while(i < arrayLength){
-				int countForGeneration = (int) Math.pow(2,generation);
-				//merge mother by generation
-				if(motherCount+countForGeneration <= motherLength){
-					int motherCountEnd = motherCount+countForGeneration;
-					for(int j = motherCount; j<motherCountEnd; j++){
-						ancestry[i] = this.mother.family.ancestryForChildren[j];
-						i++;
-						motherCount++;
-					}
+				if(motherCount < motherLength){
+					ancestry[i] = this.mother.family.ancestryForChildren[motherCount];
+					i++;
+					motherCount++;
+					ancestry[i] = this.mother.family.ancestryForChildren[motherCount];
+					i++;
+					motherCount++;
 				}
-				//merge father by generation
-				if(fatherCount+countForGeneration <= fatherLength){
-					int fatherCountEnd = fatherCount+countForGeneration;
-					for(int j = fatherCount; j<fatherCountEnd; j++){
-						ancestry[i] = this.father.family.ancestryForChildren[j];
-						i++;
-						fatherCount++;
-					}
+				if(fatherCount < fatherLength){
+					ancestry[i] = this.father.family.ancestryForChildren[fatherCount];
+					i++;
+					fatherCount++;
+					ancestry[i] = this.father.family.ancestryForChildren[fatherCount];
+					i++;
+					fatherCount++;
 				}
-				generation++;
 			}
-			
 			this.ancestryForChildren = ancestry;
 			this.sortedAncestory = Arrays.copyOf(ancestry, ancestry.length);
 			Arrays.sort(this.sortedAncestory);
 		}
 		
+		//returns for descending order
+		public int compareTo(Family e){
+			int compare = 0;
+			if(!World.warComparison){
+				if(e.getRank() > this.getRank()){
+					compare = 1;
+				} else if(e.getRank() < this.getRank()){
+					compare = -1;
+				}
+			}
+			
+			return compare;
+		}
+		
+		public void deleteRank(){
+			this.familyRank = Double.NaN;
+		}
+		
 		public double getRank(){
-			return 0;
+			if(Double.isNaN(this.familyRank)){
+				this.familyRank = World.interpretOutputToScore(this.getOutputResult());
+			}
+			return this.familyRank;
 		}
 		
 		public boolean isAlive(){
@@ -374,6 +370,31 @@ public class World {
 			this.families.add(f);
 		}
 		
+		//parents die prematurely of grief for not enough live children in a certain time period
+		//or naturally via reaching descendant limit
+		public void analyzeForDeath(){
+			
+		}
+		
+		//TODO add ability for higher ranking families to breed more than once per turn
+		public void addToDatingPool(DatingPool dp){
+			Collections.sort(this.families);
+			System.out.println(this.families.get(0).getRank());
+			Iterator<Family> i = this.families.iterator();
+			int deathTracker = 0;
+			while(i.hasNext()){
+				Family f = i.next();
+				if(f.father.alive && f.mother.alive){
+					dp.admitEntity(f.breed());
+				} else {
+					deathTracker++;
+				}
+			}
+			if(deathTracker > 1000){
+				this.removeDeadFamilies();
+			}
+		}
+		
 		public void removeDeadFamilies(){
 			Iterator<Family> i = this.families.iterator();
 			while(i.hasNext()){
@@ -387,13 +408,29 @@ public class World {
 		}
 	}
 	
-	public class DatingEntity {
+	public class DatingEntity implements Comparable<DatingEntity>{
 		Entity entity;
+		DatingEntity candidate;
+		double combinedScore;
+		boolean candidateRelated;
+		
 		public DatingEntity(Entity e){
 			this.entity = e;
-			this.entity.dating = true;
-		}		
-
+		}
+		
+		public int compareTo(DatingEntity e){
+			int compare = 0;
+			if(!World.warComparison){
+				if(e.entity.getRank() > this.entity.getRank()){
+					compare = 1;
+				} else if(e.entity.getRank() < this.entity.getRank()){
+					compare = -1;
+				}
+			}
+			
+			return compare;
+		}
+		
 		//called for younger entity(larger birthday) with older entity passed in
 		public boolean hasCommonAncestry(DatingEntity e){
 			boolean hasCommonAncestor = true;
@@ -445,16 +482,24 @@ public class World {
 					}
 				}
 			}
+			
 			return hasCommonAncestor;
 		}
-		
-		public int getAge(){
-			return this.entity.age;
-		}
-		
-		public Entity extractEntity(){
-			this.entity.dating = false;
-			return this.entity;
+
+		//solve phenotype with each output averaged
+		public double getCombinedRank(DatingEntity e){
+			double[][] output1 = this.entity.nnet.getOutputResult();
+			double[][] output2 = e.entity.nnet.getOutputResult();
+			double[][] combined = new double[output1.length][];
+			int height = output1.length;
+			int width = output1[0].length;
+			for(int i=0; i<height; i++){
+				combined[i] = new double[width];
+				for(int j=0; j<width; j++){
+					combined[i][j] = (output1[i][j]+output2[i][j])/2;
+				}
+			}
+			return World.interpretOutputToScore(combined);
 		}
 	}
 	
@@ -465,22 +510,95 @@ public class World {
 		}		
 		
 		public void admitEntity(Entity e){
-			this.singles.add(new DatingEntity(e));
+			e.dating = true;
+			DatingEntity de = new DatingEntity(e);
+			this.singles.add(de);
 		}
 		
-		public void makeMatch(){
+		//TODO singles die if single for too long
+		public void analyzeForDeath(){
 			
+		}
+				
+		public void addToFamilyPool(FamilyPool fp){
+			this.matchDates();
+			Iterator<DatingEntity> i = this.singles.iterator();
+			while(i.hasNext()){
+				DatingEntity e = i.next();
+				if(e.entity.married){
+					i.remove();
+				} else if(!e.entity.dating){
+					Family f = new Family(e.entity,e.candidate.entity);
+					fp.admitFamily(f);
+					e.entity.married = true;
+					e.candidate.entity.married = true;
+					i.remove();
+				}
+			}
+		}
+		
+		//alpha entity to find match, return pairing as Family
+		//TODO add ability to not marry off all singles, alpha selection to go halfway through the list
+		public void matchDates(){
+			Collections.sort(this.singles);
+			for(int x=0; x < this.singles.size();x++){
+				DatingEntity alpha = this.singles.get(x);
+				if(alpha.entity.dating == false){
+					continue;
+				}
+				alpha.entity.dating = false;
+				alpha.candidate = null;
+				alpha.combinedScore = Double.NaN;
+				int datingCount = 0;
+				//go down the singles list, top ranked first, skipping related entities
+				for(int y=x+1; y < this.singles.size() && datingCount < 20; y++){
+					DatingEntity theDate = this.singles.get(y);
+					if(theDate.entity.dating == false){
+						continue;
+					}
+					boolean related = false;
+					if(theDate.entity.birthday > alpha.entity.birthday){
+						related = theDate.hasCommonAncestry(alpha);
+					} else {
+						related = alpha.hasCommonAncestry(theDate);
+					}
+					if(related){
+						if(datingCount == 0){
+							//if no candidate found, default to first related one
+							alpha.candidateRelated = true;
+							alpha.candidate = theDate;
+							alpha.combinedScore = alpha.getCombinedRank(theDate);
+							datingCount++;
+						}
+						continue;
+					}
+					double rank = alpha.getCombinedRank(theDate);
+					if(Double.isNaN(alpha.combinedScore) || rank > alpha.combinedScore || alpha.candidateRelated == true){
+						//TODO only allow acceptable rank scores which would allow an entity to wait for another round of dating
+						alpha.candidateRelated = false;
+						alpha.candidate = theDate;
+						alpha.combinedScore = rank;
+					}
+					datingCount++;					
+				}
+				if(alpha.candidate != null){
+					alpha.candidate.entity.dating = false;
+					alpha.candidate.combinedScore = alpha.combinedScore;
+					alpha.candidate.candidate = alpha;
+				} else {
+					alpha.entity.dating = true;
+				}
+			}
 		}
 	}
 	
-	public class Entity implements Comparable<Entity>{
+	public class Entity implements Comparable<Entity>, Phenotype{
 		Genotype genes;
-		Phenotype phenotype;
-		int age;
-		boolean available;
-		double rank = Double.NaN;
+		NeuralNet nnet;
+		private double rank = Double.NaN;
 		boolean alive;
 		boolean dating;
+		boolean married;
 		int birthday;
 		Family family;
 		int[] ancestry;
@@ -488,94 +606,56 @@ public class World {
 		//entity with no parents, random genetics
 		public Entity(){
 			this.genes = new Genotype();
-			this.phenotype = new NeuralNet(this.genes);
-			this.age = 0;
-			this.available = true;
+			this.nnet = new NeuralNet(this.genes);
 			this.alive = true;
 			this.birthday = World.time++;
+			this.married = false;
 		}
 		
 		//new entity with genes provided via breeding
 		public Entity(Genotype genes){
 			this.genes = genes;
-			this.phenotype = new NeuralNet(this.genes);
-			this.age = 0;
-			this.available = true;
+			this.nnet = new NeuralNet(this.genes);
 			this.alive = true;
 			this.birthday = World.time++;
+			this.married = false;
 		}
 		
 		//new entity based off of skewing an existing genotype
 		public Entity(Entity original, double temp){
 			this.genes = new Genotype(original.genes,temp);
-			this.phenotype = new NeuralNet(this.genes);
-			this.age = 0;
-			this.available = true;
+			this.nnet = new NeuralNet(this.genes);
 			this.alive = true;
 			this.birthday = World.time++;
+			this.married = false;
 		}
 		
 		//returns for descending order
 		public int compareTo(Entity e){
 			int compare = 0;
-			if(!World.warComparison){
-				if(e.reportRank() > this.reportRank()){
-					compare = 1;
-				} else if(e.reportRank() < this.reportRank()){
-					compare = -1;
-				}
-			} else {
-				NeuralNet in = (NeuralNet)e.phenotype;
-				NeuralNet here = (NeuralNet)this.phenotype;
-				if((e.reportRank()/(double)in.swings) > (this.reportRank()/(double)here.swings)){
-					compare = 1;
-				} else if((e.reportRank()/(double)in.swings) < (this.reportRank()/(double)here.swings)){
-					compare = -1;
-				}
-			}
-			
+			if(e.getRank() > this.getRank()){
+				compare = 1;
+			} else if(e.getRank() < this.getRank()){
+				compare = -1;
+			}			
 			return compare;
 		}
 		
-		public double reportRank(){
+		public void deleteRank(){
+			this.rank = Double.NaN;
+		}
+		
+		//world needs to clear all ranks upon war start and war end
+		public double getRank(){
 			if(Double.isNaN(this.rank)){
-				this.rank = this.phenotype.getRank();
+				this.rank = World.interpretOutputToScore(this.nnet.getOutputResult());
 			}
 			return this.rank;
 		}
-		/*
-		public void breedSelection(ArrayList<Entity> population){
-			this.available = false;
-			World.populationAvailable--;//taking self out of the running
-			this.age++;
-			
-			int childrenLimit = Math.min((int) Math.ceil(World.populationAvailable * 0.05), 10);
-			int childrenCount = 0;
-			while(World.populationAvailable > 0 && childrenCount < childrenLimit){
-				for(int i = 0;i<population.size();i++){
-					if(population.get(i).available){
-						double chance = Math.random();
-						if(chance > 0 && chance <= 0.1){
-							population.get(i).breed(this);
-							childrenCount++;
-							if(childrenCount >= childrenLimit){
-								break;
-							}
-						}
-					}
-				}
-			}
-		}*/
-		
+				
 		public Entity breed(Entity mate){
-			//this.available = false;
-			//World.populationAvailable--;//taking self out of breeding pool
-			//this.age++;
-			
 			Genotype newGenes = new Genotype(mate.genes, this.genes);
 			Entity child = new Entity(newGenes);
-			//World.newGeneration.add(child);
-			//World.worldBirth++;
 			return child;
 		}
 		
@@ -667,93 +747,94 @@ public class World {
 			
 		}
 		
-		public class NeuralNet implements Phenotype {
+		public class NeuralNet {
 			ArrayList<Node> nodeList;
-			int pattern;//current pattern number input nodes are pointing to in dataSet
-			double outputInterpretation;
-			int trades;//amount of total buys and sells
-			int swings;//amount of times the action switches from buy to sell and vice versa
-			boolean record = false;//end node to reference to start recording
-			private double[][] recordResult;
+			private int pattern;//current pattern number input nodes are pointing to in dataSet
+			//double outputInterpretation;
+			//boolean record = false;//end node to reference to start recording
+			//private double[][] recordResult;
 			private double[][] dataSet;//local so data can be switched at will with World collections
-			private double[] resultSet;
-			int trainingLength;//number of patterns to train with
-			int testLength;//number of patterns to test with
-			boolean inTest;
+			//private double[][] resultSet;
+			private int trainingLength;//number of patterns to train with
+			private int testLength;//number of patterns to test with
+			private int outputLength;
+			//private boolean inTest;
+			
+			private double[][] outputResult;//outputs will be percentages to buy or sell securities, also used to merge with partner results to interpret family rank
 			
 			public NeuralNet(Genotype genes){
 				this.nodeList = new ArrayList<Node>();
 				
 				//add inputs
-				for(int i=0; i<World.globalData[0].length; i++){
+				for(int i=0; i<World.dataSet[0].length; i++){
 					this.nodeList.add(new InputNode(this, i));
 				}
 				
 				//add hidden
-				for(int i=0; i<genes.father.size()-1; i++){
+				for(int i=0; i<genes.father.size()-World.outputLength; i++){
 					this.nodeList.add(new HiddenNode(this, genes.father.get(i),genes.mother.get(i)));
 				}
 				//add output
-				int lastNode = genes.father.size()-1;
-				this.nodeList.add(new OutputNode(this, genes.father.get(lastNode),genes.mother.get(lastNode)));
-			}
-			
-			public double getRank(){
-				this.dataSet = World.globalData;
-				this.resultSet = World.globalResult;
-				this.trainingLength = World.trainingLength;
-				this.testLength = World.testLength;
-				
-				this.outputInterpretation = 0;
-				this.trades = 0;
-				this.swings = 1;
-				this.run();
-				//System.out.println("Interpret output here:"+this.outputInterpretation);
-				if(this.trades == 0){
-					return 0;
-				} else {
-					return this.outputInterpretation;
+				int j=0;
+				for(int i=genes.father.size()-World.outputLength; i<genes.father.size(); i++){
+					this.nodeList.add(new OutputNode(this, genes.father.get(i),genes.mother.get(i),j));
+					j++;
 				}
+				this.outputLength = j;
+			}
+						
+			public void deleteOutputResult(){
+				this.outputResult = null;
 			}
 			
-			public double[][] getRecordResult(){
-				this.dataSet = World.globalTestData;
-				this.resultSet = World.globalTestResult;
+			public double[][] getOutputResult(){
+				if(this.outputResult == null){
+					this.run();
+				}
+				return this.outputResult;
+			}
+			
+			private void run(){
+				this.run(World.dataSet);
+			}
+			
+			private void run(double[][] dataSet){
+				this.dataSet = dataSet;
 				this.trainingLength = this.dataSet.length;
-				this.testLength = 0;
-				
-				this.outputInterpretation = 0;
-				this.trades = 0;
-				this.swings = 1;
-				this.record = true;
-				this.recordResult = new double[this.resultSet.length][2];
-				this.run();
-				this.record = false;
-				return this.recordResult;
-			}
-			
-			public void run(){
-				this.inTest = false;
-				
+				this.testLength = 0;//user whole data set for now... incremental training to maybe come later
+				//this.inTest = false;
+				this.outputResult = new double[this.trainingLength + this.testLength][];
+				//reset outputs to 0
 				for(int i=0; i<this.nodeList.size(); i++){
 					this.nodeList.get(i).output = 0;
 					this.nodeList.get(i).avg = 0;
 					this.nodeList.get(i).dev = 1;
+					if(this.nodeList.get(i).hasBuffer){
+						OutputNode oNode = (OutputNode)this.nodeList.get(i);
+						oNode.bufferOutput = 0;
+					}
 				}
+				//then initialize internal standardization amount
 				for(int i=0;i<7;i++){
 					this.pattern = i;
 					for(int j=0;j<this.nodeList.size();j++){
 						this.nodeList.get(j).feedforward();
 					}
 				}
+				//finally start output with 0 again
 				for(int i=0; i<this.nodeList.size(); i++){
 					this.nodeList.get(i).output = 0;
+					if(this.nodeList.get(i).hasBuffer){
+						OutputNode oNode = (OutputNode)this.nodeList.get(i);
+						oNode.bufferOutput = 0;
+					}
 				}
-				
+				//run the network
+				this.outputResult = new double[this.trainingLength + this.testLength][];
 				for(int i=0;i<(this.trainingLength + this.testLength);i++){
 					this.pattern = i;
 					if(i >= this.trainingLength){
-						this.inTest = true;
+						//this.inTest = true;
 					}
 					for(int j=0;j<this.nodeList.size();j++){
 						this.nodeList.get(j).feedforward();
@@ -801,90 +882,50 @@ public class World {
 			public class OutputNode extends Node{
 				NeuralNet nnet;
 				double[] wts;
-				double cashAmount=10000;
-				double stockAmount=0;
-				int lastTradeDirection = 0;
-				double testInterpretation = 0;
-				
-				public OutputNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother){
+				double bufferOutput;
+				int order;
+								
+				public OutputNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother, int order){
 					this.nnet = n;
+					this.order = order;
 					wts = new double[father.size()];
 					for(int i=0; i<father.size(); i++){
 						wts[i] = father.get(i)+mother.get(i);
 					}
+					this.hasBuffer = true;
+				}
+				
+				public double getBufferedOutput(){
+					return this.bufferOutput;
 				}
 				
 				public void feedforward(){
-					if(this.nnet.pattern == 0){
-						this.cashAmount = 10000;
-						this.stockAmount = 0;
-						this.lastTradeDirection = 0;
-						this.testInterpretation = 0;
-					}
-					if(this.nnet.inTest && this.testInterpretation == 0){
-						this.testInterpretation = this.nnet.outputInterpretation;
-					}
-					
+					//buffered output will allow all output nodes to be on the same level
+					this.bufferOutput = this.output;
 					double sum = this.wts[0];
+					boolean getBuffer = true;
 					for(int i=0; i<this.nnet.nodeList.size(); i++){
-						sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
+						if(this.nnet.nodeList.get(i).hasBuffer){
+							OutputNode oNode = (OutputNode) this.nnet.nodeList.get(i);
+							if(getBuffer && oNode.equals(this)){
+								getBuffer = false;
+							}
+							if(getBuffer){
+								sum += this.wts[i+1] * oNode.getBufferedOutput();
+							} else {
+								sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
+							}
+						} else {
+							sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
+						}
 					}
 					this.output = this.standardize(sum);
 					
-					double stockPrice = this.nnet.resultSet[this.nnet.pattern];
-					int action=(int) Math.round(sum);
-					if(action >= 1){
-						//buy
-						if(this.cashAmount > 0){
-							int maxSharesToBuy = (int)((this.cashAmount-5)/stockPrice);
-							if(maxSharesToBuy < 0){
-								maxSharesToBuy = 0;
-							}
-							if(maxSharesToBuy < action){
-								action = maxSharesToBuy;
-							}
-							this.stockAmount += (double)action;
-							this.cashAmount -= (((double)action * stockPrice)+5);
-							this.nnet.trades++;
-							if(this.lastTradeDirection == -1){
-								this.lastTradeDirection = 1;
-								this.nnet.swings++;
-							}
-						} else {
-							this.lastTradeDirection = 0;
-							action = 0;
-						}
-					} else if (action <= -1){
-						//sell
-						action = Math.abs(action);
-						if(this.stockAmount > 0){
-							if(this.stockAmount < action){
-								action = (int)this.stockAmount;
-							}
-							this.cashAmount += (action * stockPrice) - 5;
-							this.stockAmount -= action;
-							this.nnet.trades++;
-							if(this.lastTradeDirection == 1){
-								this.lastTradeDirection = -1;
-								this.nnet.swings++;
-							}
-							action *= -1;//for record keeping
-						} else {
-							this.lastTradeDirection = 0;
-							action = 0;
-						}
+					//first output node is responsible for initializing the array row.
+					if(this.order == 0){
+						this.nnet.outputResult[this.nnet.pattern] = new double[this.nnet.outputLength];
 					}
-					
-					if(this.nnet.inTest){
-						this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice - this.testInterpretation;
-					} else {
-						this.nnet.outputInterpretation = this.cashAmount + this.stockAmount * stockPrice;
-					}
-
-					if(this.nnet.record){
-						this.nnet.recordResult[this.nnet.pattern][0] = stockPrice;
-						this.nnet.recordResult[this.nnet.pattern][1] = action;
-					}
+					this.nnet.outputResult[this.nnet.pattern][this.order] = sum;
 				}
 			}
 			
@@ -892,6 +933,7 @@ public class World {
 				public double avg;
 				public double dev;
 				public double output;
+				public boolean hasBuffer = false;
 				
 				public double getOutput(){
 					return this.output;
