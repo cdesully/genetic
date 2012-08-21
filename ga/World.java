@@ -115,7 +115,7 @@ public class World {
 	
 	public void start(){
 		int count = 0;
-		while(count < 50){
+		while(count < 200){
 			this.familyPool.addToDatingPool(this.datingPool);
 			
 			this.datingPool.addToFamilyPool(this.familyPool);
@@ -123,13 +123,7 @@ public class World {
 			System.out.println(count+":familysize="+this.familyPool.families.size()+":datingsize="+this.datingPool.singles.size());
 		}
 		
-		
-		//after training a few generations do a test
-		//merge newGeneration
-		//rank via test data
-		//mark for death 80% of the population
-		//update training data to include test data
-		//start training again.
+		Collections.sort(this.familyPool.families);		
 	}
 	/**
 	 * @param args
@@ -138,24 +132,46 @@ public class World {
 		World w = new World(2,"gdx.csv");
 		
 		w.start();
-		/*
-		Entity candidate = w.populationRank.get(0);
-		System.out.println("Best score:"+candidate.reportRank()+" age:"+candidate.age+" birthday:"+candidate.birthday);
-		System.out.println("Final population:"+w.populationRank.size());
-		System.out.println("death:"+World.worldDeath);
-		System.out.println("birth:"+World.worldBirth);
-		System.out.println("done:"+World.time);
-		//double deathRate = (double)World.worldDeath/((double)World.worldBirth-(double)World.newGeneration.size())*100;
-		//System.out.println("Parent Death %:"+deathRate);
+		Family topFamily = w.familyPool.families.get(0);
+		System.out.println("Top training score:"+topFamily.getRank());
+		System.out.println("Father training score:"+topFamily.father.getRank());
+		System.out.println("Mother training score:"+topFamily.mother.getRank());
+		//throw in test data
+		topFamily.deleteRank();
+		topFamily.deleteOutputResult();
+		topFamily.father.deleteRank();
+		topFamily.father.nnet.deleteOutputResult();
+		topFamily.mother.deleteRank();
+		topFamily.mother.nnet.deleteOutputResult();
+		World.dataSet = World.globalTestData;
+		World.resultSet = World.globalTestResult;
+		System.out.println("Top test score:"+topFamily.getRank());
+		System.out.println("Father test score:"+topFamily.father.getRank());
+		System.out.println("Mother test score:"+topFamily.mother.getRank());
+		
 		try {
         	System.out.println("start result file");
         	String homePath = new File (".").getCanonicalPath();
 			FileWriter fw = new FileWriter(homePath + "/trainingresult.csv",false);
-			Entity.NeuralNet nnet = (Entity.NeuralNet)w.populationRank.get(0).phenotype;
-			double[][] result = nnet.getOutputResult();
+			double[][] result = topFamily.getOutputResult();
+			double[][] data = World.resultSet;
+			int width = result[0].length;
 			for(int i=0; i < result.length; i++){
-				System.out.println(result[i][1]);
-				fw.write(result[i][0]+","+result[i][1]+"\n");
+				String row = "";
+				for(int j=0; j < width; j++){
+					row += data[i][j];
+					if(j+1 < width){
+						row += ",";
+					}
+				}
+				row += ",";
+				for(int j=0; j < width; j++){
+					row += result[i][j];
+					if(j+1 < width){
+						row += ",";
+					}
+				}
+				fw.write(row+"\n");
 			}
 			fw.close();
 			System.out.println("Done saving result file");
@@ -163,7 +179,7 @@ public class World {
         	System.out.println("error in saving result file");
 			// TODO Auto-generated catch block
 			e.printStackTrace();
-		}*/
+		}
 		
 	}
 	
@@ -342,9 +358,7 @@ public class World {
 		
 		public boolean isAlive(){
 			boolean alive = false;
-			if(this.father.alive){
-				alive = true;
-			} else if(this.mother.alive){
+			if(this.father.alive || this.mother.alive){
 				alive = true;
 			} else {
 				Iterator<Entity> i = children.iterator();
@@ -385,9 +399,51 @@ public class World {
 			while(i.hasNext()){
 				Family f = i.next();
 				if(f.father.alive && f.mother.alive){
-					dp.admitEntity(f.breed());
+					Entity child = f.breed();
+					//trigger great grandparents death
+					Entity father = child.family.father;
+					Entity mother = child.family.mother;
+					if(father != null){
+						Entity grandFather1 = father.family.father;
+						Entity grandMother1 = father.family.mother;
+						if(grandFather1 != null){
+							Entity greatFather1 = grandFather1.family.father;
+							if(greatFather1 != null){
+								greatFather1.alive = false;
+								grandFather1.family.mother.alive = false;
+							}
+							Entity greatFather2 = grandMother1.family.father;
+							if(greatFather2 != null){
+								greatFather2.alive = false;
+								grandMother1.family.mother.alive = false;
+							}
+						}
+						Entity grandFather2 = mother.family.father;
+						Entity grandMother2 = mother.family.mother;
+						if(grandFather2 != null){
+							Entity greatFather3 = grandFather2.family.father;
+							if(greatFather3 != null){
+								greatFather3.alive = false;
+								grandFather2.family.mother.alive = false;
+							}
+							Entity greatFather4 = grandMother2.family.father;
+							if(greatFather4 != null){
+								greatFather4.alive = false;
+								grandMother2.family.mother.alive = false;
+							}
+						}
+					}
+					dp.admitEntity(child);
 				} else {
 					deathTracker++;
+				}
+			}
+			
+			if(this.families.size() > 5000){
+				for(int j=this.families.size()-1;j > 2500; j--){
+					Family f = this.families.get(j);
+					f.father.alive = false;
+					f.mother.alive = false;
 				}
 			}
 			if(deathTracker > 1000){
@@ -396,15 +452,23 @@ public class World {
 		}
 		
 		public void removeDeadFamilies(){
+			int testCount = 0;
 			Iterator<Family> i = this.families.iterator();
 			while(i.hasNext()){
 				Family f = i.next();
 				if(!f.isAlive()){
-					f.father.family = null;
-					f.mother.family = null;
+					f.father.gc();
+					f.father = null;
+					f.mother.gc();
+					f.mother = null;
+					f.children = null;
+					f.outputResult = null;
 					i.remove();
+					testCount++;
 				}
 			}
+			System.gc();
+			System.out.println("removed "+testCount+" families");
 		}
 	}
 	
@@ -413,6 +477,7 @@ public class World {
 		DatingEntity candidate;
 		double combinedScore;
 		boolean candidateRelated;
+		int datingYear = 0;
 		
 		public DatingEntity(Entity e){
 			this.entity = e;
@@ -517,7 +582,7 @@ public class World {
 		
 		//TODO singles die if single for too long
 		public void analyzeForDeath(){
-			
+			//done in addToFamilyPool for now
 		}
 				
 		public void addToFamilyPool(FamilyPool fp){
@@ -533,24 +598,37 @@ public class World {
 					e.entity.married = true;
 					e.candidate.entity.married = true;
 					i.remove();
+				} else if(e.datingYear >= 5){
+					//death
+					e.candidate = null;
+					e.entity.alive = false;
+					e.entity.family.children.remove(e.entity);
+					e.entity.gc();
+					i.remove();
 				}
 			}
 		}
 		
 		//alpha entity to find match, return pairing as Family
-		//TODO add ability to not marry off all singles, alpha selection to go halfway through the list
+		//TODO add ability to not marry off all singles, alpha selection to go one-third through the list
 		public void matchDates(){
 			Collections.sort(this.singles);
+			int maxMarriageMatches = (int)Math.ceil(this.singles.size()*0.33);//marry off 66% of singles population
+			int marriageCount = 0;
 			for(int x=0; x < this.singles.size();x++){
 				DatingEntity alpha = this.singles.get(x);
 				if(alpha.entity.dating == false){
+					continue;
+				}
+				if(marriageCount >= maxMarriageMatches){
+					alpha.datingYear++;
 					continue;
 				}
 				alpha.entity.dating = false;
 				alpha.candidate = null;
 				alpha.combinedScore = Double.NaN;
 				int datingCount = 0;
-				//go down the singles list, top ranked first, skipping related entities
+				//go down the singles list, top ranked first, skipping related entities, at most 19 non-related dates
 				for(int y=x+1; y < this.singles.size() && datingCount < 20; y++){
 					DatingEntity theDate = this.singles.get(y);
 					if(theDate.entity.dating == false){
@@ -585,8 +663,10 @@ public class World {
 					alpha.candidate.entity.dating = false;
 					alpha.candidate.combinedScore = alpha.combinedScore;
 					alpha.candidate.candidate = alpha;
+					marriageCount++;
 				} else {
 					alpha.entity.dating = true;
+					alpha.candidate = null;
 				}
 			}
 		}
@@ -628,6 +708,13 @@ public class World {
 			this.alive = true;
 			this.birthday = World.time++;
 			this.married = false;
+		}
+		
+		public void gc(){
+			this.genes = null;
+			this.nnet = null;
+			this.family = null;
+			this.ancestry = null;
 		}
 		
 		//returns for descending order
