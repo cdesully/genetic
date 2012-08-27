@@ -11,8 +11,8 @@ import java.util.Iterator;
 
 public class World {
 
-	final static double DEATH_RATE = 0.3;
-	final static int AGE_PROTECTION = 1;
+	//final static double DEATH_RATE = 0.3;
+	//final static int AGE_PROTECTION = 1;
 	//ArrayList<Entity> populationRank;
 	//static ArrayList<Entity> newGeneration;
 	//static int populationAvailable;
@@ -25,12 +25,13 @@ public class World {
 	static double[][] resultSet;//ditto
 	//static int trainingLength = 100;//not used yet
 	//static int testLength = 0;//not used yet
-	static int netSize = 9;//hidden node count; output count added on when file is read and user defines output count
-	static int worldDeath = 0;
-	static int worldBirth = 0;
+	static int netSize = 15;//hidden node count; output count added on when file is read and user defines output count
+	//static int worldDeath = 0;
+	//static int worldBirth = 0;
 	static int time = 0;//time in birth number, each birth increments time
 	double leadScore = 0;
 	static boolean warComparison = false;
+	static int maxFamilyPoolSize = 800;
 	
 	DatingPool datingPool;
 	FamilyPool familyPool;
@@ -62,7 +63,7 @@ public class World {
 					if(annealedEntity.getRank() > rank){
 						accept = true;
 						//j=0;
-						temp *= 1.01;
+						//temp *= 1.01;
 						if(temp > 2){
 							//temp = 1;
 						}
@@ -115,7 +116,23 @@ public class World {
 	
 	public void start(){
 		int count = 0;
-		while(count < 200){
+		while(count < 400){
+			if(count % 100 == 0){
+				Collections.sort(this.familyPool.families);
+				Family adamAndEve = this.familyPool.families.get(0);
+				adamAndEve.father.alive = true;
+				adamAndEve.mother.alive = true;
+				adamAndEve.father.family.father = null;
+				adamAndEve.father.family.mother = null;
+				adamAndEve.father.family.children.clear();
+				adamAndEve.mother.family.father = null;
+				adamAndEve.mother.family.mother = null;
+				adamAndEve.mother.family.children.clear();
+				adamAndEve.children.clear();
+				this.familyPool.families.clear();
+				this.familyPool.families.add(adamAndEve);
+				this.datingPool.singles.clear();
+			}
 			this.familyPool.addToDatingPool(this.datingPool);
 			
 			this.datingPool.addToFamilyPool(this.familyPool);
@@ -189,6 +206,10 @@ public class World {
 			money[i] = 10000;
 		}
 		int[] securities = new int[outputResult[0].length];
+		double[] portfolio = new double[outputResult.length];
+		double avgPortfolio = 0;
+		double avgDelta = 0;
+		double deviation = 0;
 		double rank = 0;
 		int trades = 0;
 		if(World.warComparison){
@@ -199,6 +220,7 @@ public class World {
 			//interpret result for total profit
 			//favors risk
 			for(int i=0;i<outputResult.length;i++){
+				portfolio[i] = 0;
 				for(int j=0;j<outputResult[i].length;j++){
 					double action = outputResult[i][j];
 					if(action > 1){
@@ -226,13 +248,28 @@ public class World {
 							trades++;
 						}
 					}
+					portfolio[i] += World.resultSet[i][j]*securities[j] + money[j];					
 				}
+				
+				avgPortfolio += portfolio[i];
+				
 			}
+			avgPortfolio /= portfolio.length;//finish the averaging process
+			avgDelta = (portfolio[portfolio.length-1]-portfolio[0])/(portfolio.length-1);//=average(deltas)
+			
+			double trend = avgPortfolio - (portfolio[portfolio.length-1]-portfolio[0])/2;
+			for(int i=0; i<portfolio.length; i++){
+				deviation += Math.abs(portfolio[i]-trend);
+				trend += avgDelta;
+			}
+			deviation /= portfolio.length;
+			rank = portfolio[portfolio.length-1]-portfolio[0] - 2*deviation;
+			/*
 			int lastRecord = outputResult.length - 1;
 			int width = outputResult[0].length;
 			for(int j = 0; j<width; j++){
 				rank += World.resultSet[lastRecord][j]*securities[j] + money[j];
-			}
+			}*/
 		}
 		if(trades == 0){
 			rank = 0;
@@ -439,14 +476,14 @@ public class World {
 				}
 			}
 			
-			if(this.families.size() > 5000){
-				for(int j=this.families.size()-1;j > 2500; j--){
+			if(this.families.size() > World.maxFamilyPoolSize){
+				for(int j=this.families.size()-1;j > World.maxFamilyPoolSize*0.75; j--){
 					Family f = this.families.get(j);
 					f.father.alive = false;
 					f.mother.alive = false;
 				}
 			}
-			if(deathTracker > 1000){
+			if(deathTracker > World.maxFamilyPoolSize/3){
 				this.removeDeadFamilies();
 			}
 		}
@@ -461,7 +498,7 @@ public class World {
 					f.father = null;
 					f.mother.gc();
 					f.mother = null;
-					f.children = null;
+					f.children.clear();
 					f.outputResult = null;
 					i.remove();
 					testCount++;
@@ -586,6 +623,40 @@ public class World {
 		}
 				
 		public void addToFamilyPool(FamilyPool fp){
+			Collections.sort(this.singles);
+			//trim dating pool down to max size, similar to miscarriages 
+			//for singles who don't measure up immediately, give parents 10 more chances
+			int datingPoolSize = (int)(World.maxFamilyPoolSize*0.75);
+			if(this.singles.size() > datingPoolSize){
+				int loop = this.singles.size() - datingPoolSize;
+				for(int j=0;j < loop; j++){
+					DatingEntity e = this.singles.remove(this.singles.size()-1);
+					e.candidate = null;
+					Entity oldEntity = e.entity;
+					e.entity = null;
+					oldEntity.alive = false;
+					oldEntity.family.children.remove(oldEntity);
+					if(e.datingYear == 0){
+						//give parents 10 more chances
+						for(int i=0; i<10; i++){
+							Entity newE = oldEntity.family.breed();
+							if(newE.getRank() > (oldEntity.getRank()*1.05)){
+								e.entity = newE;
+								newE.dating = true;
+								this.singles.add(0, e);
+								break;
+							} else {
+								newE.alive = false;
+								newE.family.children.remove(newE);
+								newE.gc();
+							}
+						}
+					}
+					oldEntity.gc();
+					
+				}
+				Collections.sort(this.singles);
+			}
 			this.matchDates();
 			Iterator<DatingEntity> i = this.singles.iterator();
 			while(i.hasNext()){
@@ -612,7 +683,6 @@ public class World {
 		//alpha entity to find match, return pairing as Family
 		//TODO add ability to not marry off all singles, alpha selection to go one-third through the list
 		public void matchDates(){
-			Collections.sort(this.singles);
 			int maxMarriageMatches = (int)Math.ceil(this.singles.size()*0.33);//marry off 66% of singles population
 			int marriageCount = 0;
 			for(int x=0; x < this.singles.size();x++){
@@ -682,6 +752,7 @@ public class World {
 		int birthday;
 		Family family;
 		int[] ancestry;
+		Family newFamily;
 		
 		//entity with no parents, random genetics
 		public Entity(){
@@ -715,6 +786,7 @@ public class World {
 			this.nnet = null;
 			this.family = null;
 			this.ancestry = null;
+			this.newFamily = null;
 		}
 		
 		//returns for descending order
@@ -971,6 +1043,9 @@ public class World {
 				double[] wts;
 				double bufferOutput;
 				int order;
+				int trigger=0;
+				boolean triggerOn = false;
+				double prevValue = 0;
 								
 				public OutputNode(NeuralNet n, ArrayList<Double> father, ArrayList<Double> mother, int order){
 					this.nnet = n;
@@ -1006,13 +1081,59 @@ public class World {
 							sum += this.wts[i+1] * this.nnet.nodeList.get(i).getOutput();
 						}
 					}
-					this.output = this.standardize(sum);
+					//double result = sum;
+					double result = Math.tanh(sum);
+					/*
+					if(this.nnet.pattern == 0){
+						triggerOn = false;
+						trigger = 0;
+						prevValue = 0;
+					}
+					if(result > 1){
+						if(triggerOn){
+							result = 0;
+						} else {
+							if(prevValue == -1 || prevValue == 0){
+								result = 1;
+								prevValue = 1;
+								triggerOn = true;
+							} else {
+								result = 0;
+							}
+						}
+					} else if(result < -1){
+						if(triggerOn){
+							result = 0;
+						} else {
+							if(prevValue == 1 || prevValue == 0){
+								result = -1;
+								prevValue = -1;
+								triggerOn = true;
+							} else {
+								result = 0;
+							}
+						}
+					}
+					
+					if(triggerOn){
+						if(trigger > 4){
+							triggerOn = false;
+							trigger = 0;
+						} else {
+							trigger++;
+						}
+					}*/
+					
+					this.output = this.standardize(result);
 					
 					//first output node is responsible for initializing the array row.
 					if(this.order == 0){
 						this.nnet.outputResult[this.nnet.pattern] = new double[this.nnet.outputLength];
 					}
-					this.nnet.outputResult[this.nnet.pattern][this.order] = sum;
+					int temp = (int)(result*1000);
+					result = temp/1000;
+					
+					this.nnet.outputResult[this.nnet.pattern][this.order] = result;
 				}
 			}
 			
